@@ -1,16 +1,9 @@
-// Paying a Cashbridge Router order from a centralized exchange, with no source wallet: the order's NEAR Intents (1Click)
-// deposit address on the source chain takes a plain withdrawal, 1Click pays the BCH into the order's contract, and the
-// page or the Router buys the token there as for any Router order. THORChain is not offered: its deposit needs a memo or
-// a router call, which an exchange withdrawal cannot make.
+// Legacy QR tracking for Router exchange deposits already opened, plus payout checks for reverse transfers to exchanges.
 import { Chain, getChainConfig, type EVMChain } from '@tcswap/core'
 import { formatBaseUnits } from '@/lib/bridge'
-import { isNearChain, type NearStatusResponse } from '@/lib/near-intents'
+import type { NearStatusResponse } from '@/lib/near-intents'
 import type { ChainPayout, PayoutExpectation } from '@/lib/payout-check'
-import { isEvmChain, isPayoutChain } from '@/lib/payout-chains'
-
-// Chains an exchange can withdraw to here: 1Click takes a plain transfer there, and this app reads the deposit back from
-// that chain's own node (payout-check.ts), not from 1Click's word alone.
-export const exchangeChain = (chain?: string) => !!chain && chain !== Chain.BitcoinCash && isNearChain(chain) && isPayoutChain(chain)
+import { isEvmChain } from '@/lib/payout-chains'
 
 const contractOf = (asset: string) => {
   const dash = asset.lastIndexOf('-')

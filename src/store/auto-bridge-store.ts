@@ -112,26 +112,21 @@ export const autoBridgeStore = create<AutoBridgeStore>()(
 interface AutomaticPreference {
   mode: 'manual' | 'automatic'
   recipient: string
-  // The last refund address typed per source chain for an exchange deposit.
-  refunds: Record<string, string>
   setMode: (mode: 'manual' | 'automatic') => void
   setRecipient: (recipient: string) => void
-  setRefund: (chain: string, address: string) => void
 }
 // Every transfer the order contract can take goes through it; Manual is the user's own pick, kept from version 1 on.
 export const automaticPreference = create<AutomaticPreference>()(persist(
   set => ({
     mode: 'automatic',
     recipient: '',
-    refunds: {},
     setMode: mode => set({ mode }),
-    setRecipient: recipient => set({ recipient }),
-    setRefund: (chain, address) => set(state => ({ refunds: { ...state.refunds, [chain]: address } }))
+    setRecipient: recipient => set({ recipient })
   }),
   {
     name: 'cashbridge-execution',
     version: 1,
-    partialize: state => ({ mode: state.mode, recipient: state.recipient, refunds: state.refunds }),
-    migrate: saved => ({ recipient: (saved as { recipient?: string } | undefined)?.recipient ?? '', mode: 'automatic' as const, refunds: {} })
+    partialize: state => ({ mode: state.mode, recipient: state.recipient }),
+    migrate: saved => ({ recipient: (saved as { recipient?: string } | undefined)?.recipient ?? '', mode: 'automatic' as const })
   }
 ))
