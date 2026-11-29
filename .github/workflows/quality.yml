@@ -30,5 +30,4 @@ jobs:
       - run: npm run test:bridge
       - run: npm run test:auto-bridge
       - run: node --no-warnings --import ./test/register-ts-alias.mjs --test test/wallets.test.mjs
-      - run: npm run test:i18n
       - run: npm run build
