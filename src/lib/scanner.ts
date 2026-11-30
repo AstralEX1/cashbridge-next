@@ -247,9 +247,45 @@ export const rowFromRun = (run: Run): ScanRow => {
 export const SCAN_START = Date.UTC(2026, 10, 14)
 const sinceStart = (row: ScanRow) => row.time === undefined || row.time >= SCAN_START
 
-// Router orders first (newest first), then the verified runs, newest last-added first; a run the Router feed also lists is kept once.
-export const scanRows = (orders: FeedOrder[], runs: Run[]) => {
-  const live = orders.map(rowFromOrder).filter(sinceStart).sort((a, b) => (b.time ?? 0) - (a.time ?? 0))
+// A 1Click swap quoted with Cash Bridge's referral, as src/server/near-scan.ts reads it from the NEAR Intents Explorer.
+export interface NearTransfer {
+  depositAddress: string
+  status: 'SUCCESS' | 'FAILED' | 'INCOMPLETE_DEPOSIT' | 'PENDING_DEPOSIT' | 'PROCESSING' | 'REFUNDED'
+  createdAt: number
+  from: { ticker: string; chain: string; amount?: string }
+  to: { ticker: string; chain: string; amount?: string }
+  originHashes: string[]
+  payoutHashes: string[]
+}
+const NEAR_STATUS: Partial<Record<NearTransfer['status'], ScanStatus>> = { SUCCESS: 'completed', REFUNDED: 'refunded', FAILED: 'review' }
+
+// Every NEAR Intents transfer the site quoted, manual or Router. One the Router feed also lists keeps the Router's row.
+// shortcut: a Router order older than the feed's newest 40 shows as manual here; mark Router quotes when that matters.
+export const rowFromNear = (tx: NearTransfer): ScanRow => {
+  const refunded = tx.status === 'REFUNDED'
+  return {
+    key: `near:${tx.depositAddress}`,
+    time: tx.createdAt,
+    router: false,
+    verified: false,
+    from: sideOf(tx.from.ticker, tx.from.chain, tx.from.amount),
+    to: sideOf(tx.to.ticker, tx.to.chain, tx.to.amount),
+    // As with THORChain, a payout with its hash is on its way to the wallet: done, whatever NEAR still reports.
+    status: NEAR_STATUS[tx.status] ?? (tx.payoutHashes.length ? 'completed' : 'pending'),
+    legs: [
+      ...tx.originHashes.map(hash => leg(`${chainName(tx.from.chain)} deposit`, sourceTxUrl(tx.from.chain, hash), hash)),
+      leg('NEAR Intents swap', nearExplorerUrl(tx.depositAddress), tx.depositAddress),
+      ...tx.payoutHashes.map(hash => leg(refunded ? 'Refund' : 'Payout', sourceTxUrl(refunded ? tx.from.chain : tx.to.chain, hash), hash))
+    ]
+  }
+}
+
+// Router orders and NEAR Intents transfers (newest first), then the verified runs, newest last-added first; a transfer
+// two sources list is kept once, as the Router's row.
+export const scanRows = (orders: FeedOrder[], runs: Run[], near: NearTransfer[] = []) => {
+  const live = uniqueRows([...orders.map(rowFromOrder), ...near.map(rowFromNear)])
+    .filter(sinceStart)
+    .sort((a, b) => (b.time ?? 0) - (a.time ?? 0))
   const seen = new Set(live.flatMap(row => row.legs.map(leg => normalHash(leg.hash))))
   return [
     ...live,
@@ -260,7 +296,8 @@ export const scanRows = (orders: FeedOrder[], runs: Run[]) => {
   ]
 }
 
-const normalHash = (hash: string) => hash.replace(/^0x/i, '').toLowerCase()
+// A NEAR deposit address may be written with or without its `bitcoincash:` prefix.
+const normalHash = (hash: string) => hash.replace(/^(0x|bitcoincash:)/i, '').toLowerCase()
 
 // The first row of each transfer, where rows from different sources share a transaction hash.
 export const uniqueRows = (rows: ScanRow[]) => {
@@ -273,12 +310,12 @@ export const uniqueRows = (rows: ScanRow[]) => {
   })
 }
 
-// A wallet's transfers: its Router orders, then any listed transfer that shares a hash with its own saved or
-// THORChain transfers (it carries more steps), then those; newest first.
-export const walletRows = ({ router, feed, local, thorchain }: { router: FeedOrder[]; feed: ScanRow[]; local: ScanRow[]; thorchain: ScanRow[] }) => {
-  const hashes = new Set([...local, ...thorchain].flatMap(row => row.legs.map(leg => normalHash(leg.hash))))
+// A wallet's transfers: its Router orders, then any listed transfer that shares a hash with its own saved, THORChain
+// or NEAR Intents transfers (it carries more steps), then those; newest first.
+export const walletRows = ({ router, feed, local, thorchain, near = [] }: { router: FeedOrder[]; feed: ScanRow[]; local: ScanRow[]; thorchain: ScanRow[]; near?: ScanRow[] }) => {
+  const hashes = new Set([...local, ...thorchain, ...near].flatMap(row => row.legs.map(leg => normalHash(leg.hash))))
   const linked = feed.filter(row => row.legs.some(leg => hashes.has(normalHash(leg.hash))))
-  return uniqueRows([...router.map(rowFromOrder), ...linked, ...local, ...thorchain].filter(sinceStart)).sort(
+  return uniqueRows([...router.map(rowFromOrder), ...linked, ...local, ...thorchain, ...near].filter(sinceStart)).sort(
     (a, b) => (b.time ?? -1) - (a.time ?? -1)
   )
 }

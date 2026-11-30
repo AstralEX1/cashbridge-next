@@ -432,6 +432,16 @@ export const nearTokenFor = (list: OneClickToken[], assetId: string | undefined,
   return findNearToken([{ ...token, symbol }], identifier) ? token : undefined
 }
 
+// The ticker and THORChain-style chain of a 1Click `assetId` (`nep141:sol-5ce3….omft.near` → USDC on SOL), for the
+// scanner. Undefined for an asset the list lacks or a chain Cash Bridge does not map.
+export const nearAssetSide = (list: OneClickToken[], assetId: string) => {
+  const token = Array.isArray(list) ? list.find(t => t?.assetId === assetId) : undefined
+  const chain = token && chainPrefix(token.blockchain)
+  if (!chain || typeof token.symbol !== 'string') return undefined
+  const ticker = token.contractAddress ? token.symbol.replace(/\(?(DEPRECATED|OMNI)\)?/gi, '').trim() : nativeTicker(token)
+  return ticker ? { ticker, chain } : undefined
+}
+
 export interface NearQuoteRequest {
   sellAsset: string
   buyAsset: string
