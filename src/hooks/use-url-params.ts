@@ -6,7 +6,9 @@ import { Asset } from '@/components/swap/asset'
 import { BridgeConfig } from '@/config'
 import { useAssets } from '@/hooks/use-assets'
 import { readTokenSlug, searchCauldronTokens, tokenSlug } from '@/lib/cauldron-tokens'
+import { takeLinkRecipient } from '@/store/auto-bridge-store'
 import { FIRST_VISIT_AMOUNT, isNetworkAsset, isReverseTargetAsset, useSwapStore } from '@/store/swap-store'
+import { showRecipientField } from '@/components/swap/automatic-bridge-controls'
 
 const DEFAULT_SELL = 'BTC.BTC'
 // The bridge buys native BCH whatever the URL names (see BridgeConfig).
@@ -73,6 +75,15 @@ export const useUrlParams = () => {
     // The BCH side (native BCH or a Cauldron token) on the buy side links a transfer to BCH, on the sell
     // side a transfer back from it; the other side names the other chain's asset.
     const { sell, buy } = readPair(pathname, searchParams)
+    // `?recipient=` (a wallet's deposit button) is read once and then dropped from the address bar, so a
+    // copied link never carries someone else's address.
+    const linkRecipient = searchParams.get('recipient')
+    if (linkRecipient !== null) {
+      const params = new URLSearchParams(window.location.search)
+      params.delete('recipient')
+      const search = params.toString()
+      window.history.replaceState(window.history.state, '', search ? `${window.location.pathname}?${search}` : window.location.pathname)
+    }
     const { assetTo: savedTo, setOpenNetworks } = useSwapStore.getState()
     const networkMode = searchParams.get('networks') === 'true' || (!sell && !buy && openNetworks)
     if (networkMode !== openNetworks) setOpenNetworks(networkMode)
@@ -106,6 +117,8 @@ export const useUrlParams = () => {
           .catch(() => {})
       }
     }
+    // Only the forward bridge pays a typed BCH address; the field opens so the whole address is in view.
+    if (!useSwapStore.getState().reverse && takeLinkRecipient(linkRecipient)) showRecipientField()
     if (!saved && !useSwapStore.getState().reverse && sellAsset?.identifier === DEFAULT_SELL && !amountFrom) setAmountFrom(FIRST_VISIT_AMOUNT)
     // A crafted `-buy-` segment cannot pick another destination asset.
     const buyAsset = resolveAsset(assets, DEFAULT_BUY, DEFAULT_BUY)
