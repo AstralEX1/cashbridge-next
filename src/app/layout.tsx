@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
-import { Noto_Sans_Runic } from 'next/font/google'
 import { ThemeProvider } from 'next-themes'
 import { NextIntlClientProvider } from 'next-intl'
 import { getLocale, getMessages } from 'next-intl/server'
@@ -70,13 +69,6 @@ const crit = localFont({
   ]
 })
 
-const notoRunic = Noto_Sans_Runic({
-  variable: '--font-runic',
-  display: 'swap',
-  weight: '400',
-  subsets: ['runic']
-})
-
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const locale = (await getLocale()) as Locale
   const messages = await getMessages()
@@ -85,7 +77,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
 
   return (
     <html lang={locale} dir={getLangDir(locale)} data-brand={AppConfig.id} suppressHydrationWarning>
-      <body className={`${crit.variable} ${notoRunic.variable} bg-[#020707] font-sans antialiased`}>
+      <body className={`${crit.variable} bg-[#020707] font-sans antialiased`}>
         <WalletStoreHydration />
         <ReactQueryProvider>
           <NextIntlClientProvider locale={locale} messages={messages}>

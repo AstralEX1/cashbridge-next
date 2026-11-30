@@ -48,7 +48,7 @@ const LINES: { asks: string; answer: ReactNode; check: ReactNode }[] = [
   },
   {
     asks: 'The … easier to use the bridge is - the better',
-    answer: 'One signature each way with the Cashbridge Router, on all three bridges (an ERC-20 token sent through THORChain may need an approval first). On the way to Bitcoin Cash you can paste a BCH address instead of connecting a BCH wallet. The app comes in 24 languages, and AI agents can use it over MCP.',
+    answer: 'One signature each way with the Cashbridge Router, on all three bridges (an ERC-20 token sent through THORChain may need an approval first). On the way to Bitcoin Cash you can paste a BCH address instead of connecting a BCH wallet. AI agents can use it over MCP.',
     check: (
       <>
         <Link href="/docs/guides/cashbridge-router">Use the Cashbridge Router</Link>, <Link href="/docs/agents">AI agents</Link>
