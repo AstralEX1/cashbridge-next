@@ -3,10 +3,9 @@ import { AppConfig } from '@/config'
 import { REQUEST_LIMIT, WRITE_LIMIT } from '@/server/agent/mcp'
 import { TOOLS } from '@/server/agent/tools'
 
-// What an AI agent needs to use Cash Bridge, written from the live tool definitions: the MCP config, a prompt for any
+// What an AI agent needs to use Cash Bridge, written from the live tool definitions: the MCP address, a prompt for any
 // assistant, and the same prompt as an Agent Skill that `npx skills add <site>` installs from the well-known index.
 export const MCP_URL = `${AppConfig.baseUrl}/mcp`
-export const MCP_CONFIG = JSON.stringify({ mcpServers: { 'cash-bridge': { type: 'http', url: MCP_URL } } }, null, 2)
 export const CLAUDE_CODE_COMMAND = `claude mcp add --transport http cash-bridge ${MCP_URL}`
 export const SKILL_INSTALL_COMMAND = `npx skills add ${AppConfig.baseUrl}`
 
