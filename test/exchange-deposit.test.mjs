@@ -1,16 +1,10 @@
-// Paying a Router order from an exchange: which chains take it, and the payment request the QR code carries.
+// Payout safety and recovery for Router exchange deposits that were already opened.
 // Run: npm run test:bridge
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { exchangeChain, exchangePayoutBlocked, internalPayout, paymentRequest, watchExchangeDeposit } from '../src/lib/exchange-deposit.ts'
+import { exchangePayoutBlocked, internalPayout, paymentRequest, watchExchangeDeposit } from '../src/lib/exchange-deposit.ts'
 
 const DEPOSIT = '0x1f2E3d4C5b6A79881726354453627181920a0B0c'
-
-test('exchange deposits only on chains 1Click takes plainly and this app reads back', () => {
-  for (const chain of ['BASE', 'ETH', 'ARB', 'BSC', 'POL', 'SOL', 'TRON', 'BTC', 'LTC', 'DOGE']) assert.equal(exchangeChain(chain), true, chain)
-  // BCH is the other side; XRP needs a memo 1Click does not map here; TON/Sui/Cardano deposits are not read back here.
-  for (const chain of ['BCH', 'XRP', 'TON', 'SUI', 'ADA', 'GAIA', undefined]) assert.equal(exchangeChain(chain), false, String(chain))
-})
 
 test('an exchange payout is refused where the exchange needs a memo or tag the bridge cannot send', () => {
   for (const chain of ['XRP', 'GAIA', 'THOR']) assert.equal(exchangePayoutBlocked(chain), true, chain)

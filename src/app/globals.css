@@ -4,7 +4,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-crit), var(--font-runic), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-crit), ui-sans-serif, system-ui, sans-serif;
 
   /* In rem, not px: Tailwind orders breakpoints by raw value, so a px-based one
      sorts before the rem-based defaults and loses to them. */

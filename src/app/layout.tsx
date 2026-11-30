@@ -1,9 +1,8 @@
 import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
-import { Noto_Sans_Runic } from 'next/font/google'
 import { ThemeProvider } from 'next-themes'
 import { NextIntlClientProvider } from 'next-intl'
-import { getLocale, getMessages } from 'next-intl/server'
+import { getMessages } from 'next-intl/server'
 import { headers } from 'next/headers'
 import { Toaster } from '@/components/ui/sonner'
 import { ReactQueryProvider } from '@/components/react-query/react-query-provider'
@@ -11,7 +10,6 @@ import { WalletStoreHydration } from '@/components/wallet-store-hydration'
 import { AppConfig } from '@/config'
 import { BchWalletProvider } from '@/components/bch-wallet'
 import { BridgeTracker } from '@/components/swap/pusd-swap'
-import { getLangDir, type Locale } from '@/i18n/config'
 import '@/components/tx-toast.css'
 import './globals.css'
 
@@ -70,25 +68,17 @@ const crit = localFont({
   ]
 })
 
-const notoRunic = Noto_Sans_Runic({
-  variable: '--font-runic',
-  display: 'swap',
-  weight: '400',
-  subsets: ['runic']
-})
-
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const locale = (await getLocale()) as Locale
   const messages = await getMessages()
   // The theme's inline script runs before paint, so it carries the page's CSP nonce (src/proxy.ts).
   const nonce = (await headers()).get('x-nonce') ?? undefined
 
   return (
-    <html lang={locale} dir={getLangDir(locale)} data-brand={AppConfig.id} suppressHydrationWarning>
-      <body className={`${crit.variable} ${notoRunic.variable} bg-[#020707] font-sans antialiased`}>
+    <html lang="en" dir="ltr" data-brand={AppConfig.id} suppressHydrationWarning>
+      <body className={`${crit.variable} bg-[#020707] font-sans antialiased`}>
         <WalletStoreHydration />
         <ReactQueryProvider>
-          <NextIntlClientProvider locale={locale} messages={messages}>
+          <NextIntlClientProvider locale="en" messages={messages}>
             <ThemeProvider defaultTheme="light" attribute="class" disableTransitionOnChange nonce={nonce}>
               <BchWalletProvider>
                 {children}
