@@ -211,3 +211,21 @@ test('a swap on Bitcoin Cash keeps two different assets, turns around and clears
   store().setReverse(false)
   assert.equal(store().localTo, undefined)
 })
+
+test('a ?recipient= link fills the BCH destination like a paste, and the address bar drops it', async () => {
+  const { automaticPreference, takeLinkRecipient } = await import('../src/store/auto-bridge-store.ts')
+  const address = 'bitcoincash:zr6wg3stmq0zzj8x0ndxsp8xyyurs0a3es2msgyc6v'
+  automaticPreference.getState().setRecipient('')
+  assert.equal(takeLinkRecipient(null), false, 'no parameter, nothing taken')
+  assert.equal(takeLinkRecipient('two words'), false, 'a sentence is not an address')
+  assert.equal(takeLinkRecipient('x'.repeat(101)), false)
+  assert.equal(automaticPreference.getState().recipient, '')
+  assert.equal(takeLinkRecipient(` ${address} `), true)
+  assert.equal(automaticPreference.getState().recipient, address)
+  automaticPreference.getState().setRecipient('')
+
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../src/hooks/use-url-params.ts', import.meta.url), 'utf8')
+  assert.match(source, /params\.delete\('recipient'\)/, 'a copied link never carries the address')
+  assert.match(source, /!useSwapStore\.getState\(\)\.reverse && takeLinkRecipient\(linkRecipient\)/, 'only the forward bridge takes it')
+})

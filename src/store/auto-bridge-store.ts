@@ -130,3 +130,12 @@ export const automaticPreference = create<AutomaticPreference>()(persist(
     migrate: saved => ({ recipient: (saved as { recipient?: string } | undefined)?.recipient ?? '', mode: 'automatic' as const })
   }
 ))
+
+// A `?recipient=` link names the BCH address the forward bridge pays, taken like a paste (one word); it
+// then shows as the pasted address, checked and changeable as one. False when the link names none.
+export const takeLinkRecipient = (value: string | null) => {
+  const text = value?.trim() ?? ''
+  if (!/^\S{1,100}$/.test(text)) return false
+  automaticPreference.getState().setRecipient(text)
+  return true
+}

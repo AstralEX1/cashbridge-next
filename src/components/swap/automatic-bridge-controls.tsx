@@ -51,6 +51,7 @@ export const RouterHint = () => {
 
 // Whether the paste field under the BCH badge is open. An invalid typed address keeps it open.
 const usePasteField = create<{ open: boolean; setOpen: (open: boolean) => void }>(set => ({ open: false, setOpen: open => set({ open }) }))
+export const showRecipientField = () => usePasteField.setState({ open: true })
 
 // The BCH side's wallet pill on the routes that can pay a pasted address (the router, plain BCH):
 // a menu with the connected wallet, connecting another one, and pasting an address instead.
