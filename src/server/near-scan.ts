@@ -44,7 +44,9 @@ const load = async (): Promise<ExplorerTx[] | undefined> => {
     cache: 'no-store'
   })
   if (!response.ok) {
-    problem = `NEAR Intents Explorer answered HTTP ${response.status}`
+    // The explorer names its refusal (INVALID_TOKEN, MISSING_TOKEN, ...); only a bare code is passed on.
+    const code = await response.json().then((body: { error?: { code?: unknown } }) => body?.error?.code, () => undefined)
+    problem = `NEAR Intents Explorer answered HTTP ${response.status}${typeof code === 'string' && /^[A-Z_]{1,40}$/.test(code) ? ` ${code}` : ''}`
     return undefined
   }
   const body: unknown = await response.json()
