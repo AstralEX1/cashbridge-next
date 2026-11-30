@@ -189,7 +189,7 @@ To bridge back, reverse the form. Manual mode sells the CashToken to BCH and the
 
 The [wallet guide](https://www.cashbridge.space/docs/wallets) covers WizardConnect and WalletConnect on BCH, and browser, mobile and hardware wallets on the other chains. Availability depends on the wallet and network. Cash Bridge adds no application fee; network, bridge and Cauldron pool fees still apply, and liquidity and provider limits affect each quote. See [fees and limits](https://www.cashbridge.space/docs/fees).
 
-The scanner finds a wallet's Router orders and THORChain swaps from any device, and this browser's own transfers on this device. The Router service continues an order after the tab closes; Manual steps still need your wallet. If a wallet answer is lost, check the transaction or use **Already paid?** before sending again. See [tracking and recovery](https://www.cashbridge.space/docs/guides/track-a-transfer).
+The scanner lists every Router order and every NEAR Intents transfer quoted by Cash Bridge (Router or manual), and finds a wallet's THORChain swaps from any device and this browser's own transfers on this device. The Router service continues an order after the tab closes; Manual steps still need your wallet. If a wallet answer is lost, check the transaction or use **Already paid?** before sending again. See [tracking and recovery](https://www.cashbridge.space/docs/guides/track-a-transfer).
 
 ## Proof on mainnet
 
