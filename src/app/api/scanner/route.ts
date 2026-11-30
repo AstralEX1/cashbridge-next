@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { isScanAddress } from '@/lib/auto-bridge-contract'
 import { clientIp, rateLimit } from '@/lib/rate-limit'
 import { readOrderFeed } from '@/server/auto-bridge/proxy'
-import { readNearTransfers } from '@/server/near-scan'
+import { nearScanProblem, readNearTransfers } from '@/server/near-scan'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -10,7 +10,7 @@ export const maxDuration = 20
 
 // The Cashbridge Router's newest orders and the site's NEAR Intents transfers for the scanner page, or with
 // `?address=` the ones tied to that wallet. `orders: null` means the Router could not be read (or cannot search by
-// address yet), `near: null` the NEAR Intents Explorer; the page still lists the verified runs and its other sources.
+// address yet), `near: null` the NEAR Intents Explorer (`nearProblem` says why); the page still lists its other sources.
 // The CDN keeps an answer briefly, so page views do not reach the Router or the explorer.
 export async function GET(req: NextRequest) {
   const address = req.nextUrl.searchParams.get('address')?.trim()
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
     readNearTransfers(address).then(found => found ?? null)
   ])
   return NextResponse.json(
-    { orders, near },
+    { orders, near, ...(near === null && { nearProblem: nearScanProblem() ?? 'unknown' }) },
     { headers: { 'Cache-Control': orders || near ? 'public, s-maxage=30, stale-while-revalidate=120' : 'public, s-maxage=10' } }
   )
 }

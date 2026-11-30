@@ -24,10 +24,17 @@ interface ExplorerTx {
   senders?: unknown
 }
 
+// Why the last read failed, in words safe to show (never the JWT), for /api/scanner and the health check.
+let problem: string | undefined
+export const nearScanProblem = () => problem
+
 // shortcut: one page of 1000 swaps since the scanner's start; follow lastDepositAddress pages past that.
 const load = async (): Promise<ExplorerTx[] | undefined> => {
   const headers = nearAuthHeaders()
-  if (!headers.Authorization) return undefined
+  if (!headers.Authorization) {
+    problem = 'NEAR_INTENTS_JWT is not set'
+    return undefined
+  }
   const query = new URLSearchParams({ referral: REFERRAL, numberOfTransactions: '1000', startTimestampUnix: String(SCAN_START / 1000) })
   const response = await fetch(`${EXPLORER_URL}?${query}`, {
     headers,
@@ -36,8 +43,12 @@ const load = async (): Promise<ExplorerTx[] | undefined> => {
     signal: AbortSignal.timeout(10_000),
     cache: 'no-store'
   })
-  if (!response.ok) return undefined
+  if (!response.ok) {
+    problem = `NEAR Intents Explorer answered HTTP ${response.status}`
+    return undefined
+  }
   const body: unknown = await response.json()
+  problem = Array.isArray(body) ? undefined : 'NEAR Intents Explorer answered something other than a list'
   return Array.isArray(body) ? body : undefined
 }
 
@@ -46,7 +57,11 @@ let cache: { at: number; list: Promise<ExplorerTx[] | undefined> } | undefined
 const explorerList = () => {
   if (!cache || Date.now() - cache.at > TTL_MS) {
     const previous = cache?.list
-    cache = { at: Date.now(), list: load().catch(() => undefined).then(list => list ?? previous) }
+    const failed = () => {
+      problem = 'NEAR Intents Explorer did not answer'
+      return undefined
+    }
+    cache = { at: Date.now(), list: load().catch(failed).then(list => list ?? previous) }
   }
   return cache.list
 }
