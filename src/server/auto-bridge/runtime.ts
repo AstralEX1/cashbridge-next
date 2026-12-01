@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { loadConfig, readCredential } from '@/server/auto-bridge/config'
 import { OrderStore } from '@/server/auto-bridge/store'
 
@@ -29,9 +31,18 @@ export async function runWorker() {
   }
   process.once('SIGTERM', stop)
   process.once('SIGINT', stop)
+  // The per-minute health check restarts the worker when this file stops changing: a hung loop keeps the service "active".
+  // systemd sets RUNTIME_DIRECTORY (RuntimeDirectory=cashbridge); elsewhere there is no heartbeat.
+  const heartbeat = process.env.RUNTIME_DIRECTORY && join(process.env.RUNTIME_DIRECTORY.split(':')[0], 'heartbeat')
+  const beat = () => {
+    try {
+      if (heartbeat) writeFileSync(heartbeat, `${Date.now()}\n`)
+    } catch {}
+  }
   console.info('Automatic bridge worker started')
   try {
     while (!stopping) {
+      beat()
       if (orders.recoveryRequired) {
         console.warn('Order database recovery verification is required; admission and signing remain paused')
         await new Promise<void>(resolve => setTimeout(resolve, config.pollMs))
@@ -46,6 +57,7 @@ export async function runWorker() {
       }
       for (const order of orders.nextWork()) {
         if (stopping) break
+        beat()
         try {
           await (order.sale ? processSale : processOrder)(orders, gateway, wallet, order, config)
         } catch (error) {
