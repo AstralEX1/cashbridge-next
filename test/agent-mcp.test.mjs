@@ -104,7 +104,8 @@ before(async () => {
         { assetId: 'nep141:bch.omft.near', decimals: 8, blockchain: 'bch', symbol: 'BCH', price: 400, contractAddress: null },
         { assetId: 'nep141:eth.omft.near', decimals: 18, blockchain: 'eth', symbol: 'ETH', price: 3000, contractAddress: null },
         { assetId: 'nep141:btc.omft.near', decimals: 8, blockchain: 'btc', symbol: 'BTC', price: 90000, contractAddress: null },
-        { assetId: 'nep141:sui.omft.near', decimals: 9, blockchain: 'sui', symbol: 'SUI', price: 1.5, contractAddress: null }
+        { assetId: 'nep141:sui.omft.near', decimals: 9, blockchain: 'sui', symbol: 'SUI', price: 1.5, contractAddress: null },
+        { assetId: 'nep141:arb.omft.near', decimals: 18, blockchain: 'arb', symbol: 'ETH', price: 3000, contractAddress: null }
       ])
     if (url.startsWith('https://1click.chaindefuser.com/v0/status?depositAddress=')) {
       const address = decodeURIComponent(url.split('=')[1])
@@ -143,7 +144,7 @@ before(async () => {
     if (url.startsWith('https://gateway.liquify.com/chain/thorchain_api/thorchain/pool/')) {
       const asset = decodeURIComponent(url.split('/').pop())
       // THORChain has no pool for a NEAR-only coin, nor for RUNE itself.
-      return asset.startsWith('SUI.') || asset === 'THOR.RUNE' ? new Response('{}', { status: 404 }) : Response.json({ asset, decimals: 6 })
+      return asset.startsWith('SUI.') || asset.startsWith('ARB.') || asset === 'THOR.RUNE' ? new Response('{}', { status: 404 }) : Response.json({ asset, decimals: 6 })
     }
     if (url.endsWith('/thorchain/inbound_addresses'))
       return Response.json([{ chain: 'BASE', address: VAULT, router: ROUTER, halted: false }, { chain: 'BCH', address: recipient.cashAddress, halted: false }])
@@ -350,10 +351,16 @@ test('a CashToken goes through a Router order whose deposit is its contract', as
 
 test('a coin THORChain has no pool for is still sized for ShapeShift: NEAR Intents decimals, and 8 for RUNE', async () => {
   shapeRates.length = 0
-  const quote = await call('get_bridge_quote', { from_asset: 'SUI.SUI', to_asset: 'BCH.BCH', amount: '2' })
+  const quote = await call('get_bridge_quote', { from_asset: 'ARB.ETH', to_asset: 'BCH.BCH', amount: '2' })
   assert.equal(quote.isError, undefined, quote.content[0].text)
   assert.ok(quote.structuredContent.routes.some(r => r.route === 'shapeshift'), JSON.stringify(quote.structuredContent))
-  assert.equal(shapeRates.at(-1).get('sellAmountCryptoBaseUnit'), '2000000000')
+  assert.equal(shapeRates.at(-1).get('sellAmountCryptoBaseUnit'), '2000000000000000000')
+
+  // ShapeShift only buys SUI, so selling it asks NEAR Intents alone.
+  shapeRates.length = 0
+  const sui = await call('get_bridge_quote', { from_asset: 'SUI.SUI', to_asset: 'BCH.BCH', amount: '2' })
+  assert.ok(!sui.structuredContent.routes.some(r => r.route === 'shapeshift'), JSON.stringify(sui.structuredContent))
+  assert.equal(shapeRates.length, 0)
 
   // RUNE has no pool, and NEAR Intents does not list it.
   const rune = await call('get_bridge_quote', { from_asset: 'THOR.RUNE', to_asset: 'BCH.BCH', amount: '3' })

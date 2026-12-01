@@ -149,12 +149,20 @@ const request = async <T,>(path: string, init?: { method?: 'GET' | 'POST'; body?
 // Decimal fraction as ShapeShift takes it ("0.01" = 1%).
 const slippageDecimal = (slippage?: number) => (nearSlippageBps(slippage) / 10_000).toString()
 
-const ids = (req: ShapeShiftRateRequest) => {
-  const sellAssetId = shapeShiftAssetId(req.sellAsset)
-  const buyAssetId = shapeShiftAssetId(req.buyAsset)
+// `GET /v1/chains` marks these `isSellSupported: false`: ShapeShift pays out on them but refuses a sell with
+// UNSUPPORTED_SELL_CHAIN, so a rate request from them is never sent.
+const BUY_ONLY_CHAINS = ['NEAR', 'SUI', 'TON']
+
+// CAIP-19 ids of a pair ShapeShift can quote, sell side first; undefined when it cannot.
+export const shapeShiftPair = (sellAsset?: string, buyAsset?: string) => {
+  const sellAssetId = shapeShiftAssetId(sellAsset)
+  const buyAssetId = shapeShiftAssetId(buyAsset)
   if (!sellAssetId || !buyAssetId || sellAssetId === buyAssetId) return undefined
+  if (BUY_ONLY_CHAINS.includes(sellAsset!.split('.')[0].toUpperCase())) return undefined
   return { sellAssetId, buyAssetId }
 }
+
+const ids = (req: ShapeShiftRateRequest) => shapeShiftPair(req.sellAsset, req.buyAsset)
 
 // Swappers that quoted, can be paid by a deposit-address transfer, and pay something; best payout first.
 export const depositRates = (rates: unknown): RawRate[] =>
