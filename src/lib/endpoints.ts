@@ -2,7 +2,8 @@
 // lists the page uses, from a server for the ones only our API routes and the Cashbridge Router use. None needs a key.
 // The first entry is asked first; src/lib/fallback.ts moves on when one fails, times out or rate-limits.
 // Left out on purpose: llamarpc (no CORS), cloudflare-eth.com, polygon-rpc.com (401), blockpi and ankr (keys),
-// pokt, meowrpc (429). THORNode, Midgard and 1Click have no working public mirror, so they stay single.
+// pokt, meowrpc (429), rpc.cosmos.directory and cosmos-rpc.polkachu.com (no CORS). THORNode, Midgard and 1Click have no
+// working public mirror, so they stay single.
 
 // JSON-RPC per chain, keyed by the SDK's Chain value.
 export const EVM_RPC_URLS: Record<string, string[]> = {
@@ -56,7 +57,7 @@ export const EVM_RPC_URLS: Record<string, string[]> = {
 export const OTHER_RPC_URLS: Record<string, string[]> = {
   TRON: ['https://tron-rpc.publicnode.com', 'https://api.trongrid.io', 'https://api.tronstack.io'],
   NEAR: ['https://free.rpc.fastnear.com', 'https://near.drpc.org', 'https://rpc.mainnet.near.org'],
-  GAIA: ['https://cosmos-rpc.publicnode.com', 'https://rpc.cosmos.directory/cosmoshub', 'https://cosmos-rpc.polkachu.com']
+  GAIA: ['https://cosmos-rpc.publicnode.com', 'https://cosmoshub.rpc.kjnodes.com', 'https://rpc-cosmoshub.ecostake.com']
 }
 
 // XRPL JSON-RPC that answers a browser (s1/s2.ripple.com:51234 answer servers only).

@@ -4,7 +4,7 @@ import { toBaseUnits } from '@/lib/bridge'
 import { BroadcastRejected, BroadcastUnknown, broadcastViaCauldron } from '@/lib/cauldron'
 import type { TxStatusResponse } from '@/lib/api'
 import type { InboundAddress } from '@/lib/thorchain-deposit'
-import { nearAuthHeaders, ONE_CLICK_URL, submitNearDeposit, type NearStatusResponse } from '@/lib/near-intents'
+import { oneClickFetch, ONE_CLICK_URL, submitNearDeposit, type NearStatusResponse } from '@/lib/near-intents'
 import type { Attempt } from '@/server/auto-bridge/types'
 import type { Gateway } from '@/server/auto-bridge/worker'
 import { readCredential } from '@/server/auto-bridge/config'
@@ -279,8 +279,7 @@ export class BchGateway implements Gateway {
     return mimir
   }
   async nearStatus(depositAddress: string): Promise<NearStatusResponse | undefined> {
-    const response = await fetch(`${ONE_CLICK_URL}/status?depositAddress=${encodeURIComponent(depositAddress)}`, {
-      headers: nearAuthHeaders(),
+    const response = await oneClickFetch(`${ONE_CLICK_URL}/status?depositAddress=${encodeURIComponent(depositAddress)}`, {
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
       cache: 'no-store'

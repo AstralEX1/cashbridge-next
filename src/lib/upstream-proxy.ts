@@ -87,9 +87,9 @@ export async function forwardUpstream(proxy: UpstreamProxy, req: NextRequest, pa
   const upstreamBase = proxy.upstreamBase().replace(/\/$/, '')
   const url = `${upstreamBase}/${target.path}${target.query ? `?${target.query}` : ''}`
 
-  const fetchUpstream = () => fetch(url, {
+  const fetchUpstream = (sent = headers) => fetch(url, {
     method,
-    headers,
+    headers: sent,
     body,
     cache: 'no-store',
     redirect: 'error',
@@ -110,6 +110,19 @@ export async function forwardUpstream(proxy: UpstreamProxy, req: NextRequest, pa
     }
   }
 
+  // A partner credential that is refused (an expired or revoked NEAR Intents JWT) only costs the partner fee rate: ask once
+  // more without it rather than stop the route. Every call here is safe to repeat. The health check reads the header.
+  let credential = bearerExpiry(headers.Authorization)
+  if (upstream?.status === 401 && headers.Authorization) {
+    const { Authorization: _refused, ...anonymous } = headers
+    const retry = await fetchUpstream(anonymous).catch(() => null)
+    if (retry) {
+      await upstream.body?.cancel().catch(() => {})
+      upstream = retry
+      credential = 'refused'
+    }
+  }
+
   if (!upstream) return apiError(502, 'upstream_unreachable', ...proxy.unreachable)
 
   // Only the body and status go back: no upstream headers, which could echo request details.
@@ -118,7 +131,19 @@ export async function forwardUpstream(proxy: UpstreamProxy, req: NextRequest, pa
     status: upstream.status,
     headers: {
       'Content-Type': upstream.headers.get('content-type')?.startsWith('application/json') ? 'application/json' : 'text/plain',
-      'Cache-Control': 'no-store'
+      'Cache-Control': 'no-store',
+      ...(credential && { 'X-Partner-Credential': credential })
     }
   })
+}
+
+// "expires=<ISO time>" from a Bearer JWT's exp claim, so a coming expiry shows before quotes fall back; nothing else of the
+// token leaves this function.
+export const bearerExpiry = (authorization?: string) => {
+  try {
+    const exp = JSON.parse(Buffer.from(authorization!.split(' ')[1].split('.')[1], 'base64url').toString()).exp
+    return Number.isFinite(exp) ? `expires=${new Date(exp * 1000).toISOString()}` : undefined
+  } catch {
+    return undefined
+  }
 }
