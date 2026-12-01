@@ -3,6 +3,24 @@ import { join } from 'node:path'
 import { loadConfig, readCredential } from '@/server/auto-bridge/config'
 import { OrderStore } from '@/server/auto-bridge/store'
 
+// The loop proves the BCH node ready on every pass. An order request reuses a recent proof instead of queueing its own
+// behind the worker's calls: on a slow provider (one request per 15 s) that wait outlasted the site's 12 s proxy deadline,
+// the page showed "Router unavailable" for an order that was then created, and Try again made another one.
+export const READY_REUSE_MS = 5 * 60_000
+export const readiness = (check: () => Promise<void>, now = Date.now) => {
+  let provenAt = -Infinity
+  return async (reuse = false) => {
+    if (reuse && now() - provenAt < READY_REUSE_MS) return
+    try {
+      await check()
+      provenAt = now()
+    } catch (error) {
+      provenAt = -Infinity
+      throw error
+    }
+  }
+}
+
 export async function runWorker() {
   const [{ WorkerWallet }, { BchGateway }, { processOrder, processSale, reasonOf }] = await Promise.all([
     import('@/server/auto-bridge/wallet'),
@@ -14,12 +32,13 @@ export async function runWorker() {
   if (wallet.xpub !== config.xpub) throw new Error('Worker key does not match the deposit wallet')
   const orders = new OrderStore(config.database, config.xpub, config.limits, config.maxWaitMs, config.guardFile, config.contractOrders, config.saleOrders, config.nearOrders, config.saleRoutes, config.orderV2),
     gateway = new BchGateway()
+  const ready = readiness(() => gateway.assertReady())
   const { startOrderServer, socketPath } = await import('@/server/auto-bridge/http')
   const { quoteToken } = await import('@/lib/cauldron')
   const server = await startOrderServer(
     orders,
     async (amount, category, side = 'buy') => {
-      await gateway.assertReady()
+      await ready(true)
       return quoteToken({ category, side, amount })
     },
     socketPath(),
@@ -49,7 +68,7 @@ export async function runWorker() {
         continue
       }
       try {
-        await gateway.assertReady()
+        await ready()
       } catch (error) {
         console.warn(`BCH node is not ready; delaying order processing: ${reasonOf(error)}`)
         await new Promise<void>(resolve => setTimeout(resolve, config.pollMs))

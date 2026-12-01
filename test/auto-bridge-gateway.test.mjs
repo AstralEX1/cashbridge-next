@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BchGateway } from '../src/server/auto-bridge/gateway.ts'
 import { loadConfig } from '../src/server/auto-bridge/config.ts'
+import { readiness, READY_REUSE_MS } from '../src/server/auto-bridge/runtime.ts'
 import { BroadcastRejected, BroadcastUnknown } from '../src/lib/cauldron.ts'
 import { txidOf } from '../src/lib/bch.ts'
 import { FULCRUM_URLS } from '../src/lib/endpoints.ts'
@@ -487,4 +488,24 @@ test('history asks the next Fulcrum server when one cannot be reached and keeps 
       else process.env[name] = value
     }
   }
+})
+
+test('an order request reuses the loop\'s recent readiness proof instead of queueing a new one', async () => {
+  let clock = 1_000_000, checks = 0, fail = false
+  const ready = readiness(async () => {
+    checks++
+    if (fail) throw new Error('BCH mainnet RPC is not synchronized')
+  }, () => clock)
+  await ready(true)
+  assert.equal(checks, 1, 'no proof yet: the request checks itself')
+  await ready()
+  await ready(true)
+  assert.equal(checks, 2, 'the loop checks every pass; the request reuses it')
+  clock += READY_REUSE_MS
+  await ready(true)
+  assert.equal(checks, 3, 'an old proof is checked again')
+  fail = true
+  await assert.rejects(ready(), /not synchronized/)
+  await assert.rejects(ready(true), /not synchronized/, 'a failed pass is not reused')
+  assert.equal(checks, 5)
 })
