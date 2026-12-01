@@ -117,3 +117,31 @@ test('without a JWT the proxy still forwards keyless', async () => {
   assert.equal(seen[0].headers.authorization, undefined)
   process.env.NEAR_INTENTS_JWT = JWT
 })
+
+test('a refused partner JWT is dropped for one more try, and the answer says so', async () => {
+  seen.length = 0
+  upstreamStatuses.push(401, 200)
+  const res = await call('POST', ['v0', 'quote'], { body: JSON.stringify({ dry: true }) })
+  assert.equal(res.status, 200)
+  assert.equal(seen.length, 2)
+  assert.equal(seen[0].headers.authorization, `Bearer ${JWT}`)
+  assert.equal(seen[1].headers.authorization, undefined)
+  assert.equal(res.headers.get('x-partner-credential'), 'refused')
+
+  const { oneClickFetch } = await import('../src/lib/near-intents.ts')
+  seen.length = 0
+  upstreamStatuses.push(401, 200)
+  assert.equal((await oneClickFetch(`${process.env.NEAR_INTENTS_URL}/status?depositAddress=a`)).status, 200, 'the Router and agent calls too')
+  assert.deepEqual(seen.map(s => s.headers.authorization), [`Bearer ${JWT}`, undefined])
+})
+
+test("a JWT's expiry is passed on, without the token", async () => {
+  const exp = Date.UTC(2030, 0, 2) / 1000
+  const jwt = ['e30', Buffer.from(JSON.stringify({ exp })).toString('base64url'), 'sig'].join('.')
+  process.env.NEAR_INTENTS_JWT = jwt
+  const res = await call('POST', ['v0', 'quote'], { body: '{}' })
+  assert.equal(res.headers.get('x-partner-credential'), 'expires=2030-01-02T00:00:00.000Z')
+  for (const [, v] of res.headers) assert.ok(!v.includes(jwt))
+  process.env.NEAR_INTENTS_JWT = JWT
+  assert.equal((await call('POST', ['v0', 'quote'], { body: '{}' })).headers.get('x-partner-credential'), null, 'an opaque token has no expiry to show')
+})

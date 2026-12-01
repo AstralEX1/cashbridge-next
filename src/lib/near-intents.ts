@@ -23,8 +23,17 @@ export const nearAuthHeaders = (): Record<string, string> => {
 }
 
 // The page asks through our proxy; the server (agent / Router) asks 1Click itself with the JWT when set.
-const nearEndpoint = (): [string, Record<string, string>] =>
-  typeof window === 'undefined' ? [ONE_CLICK_URL, nearAuthHeaders()] : [nearIntentsApiUrl(), {}]
+const nearBase = () => (typeof window === 'undefined' ? ONE_CLICK_URL : nearIntentsApiUrl())
+
+// A server call to 1Click with the partner JWT. A refused JWT (expired or revoked) only costs the partner fee rate, so the
+// call is made once more without it instead of failing; every 1Click call is safe to repeat.
+export const oneClickFetch = async (url: string, init: RequestInit = {}) => {
+  const auth = nearAuthHeaders()
+  const response = await fetch(url, { ...init, headers: { ...auth, ...(init.headers as Record<string, string>) } })
+  if (response.status !== 401 || !auth.Authorization) return response
+  await response.body?.cancel().catch(() => {})
+  return fetch(url, init)
+}
 
 // Native BCH as NEAR Intents holds it. 1Click pays only plain addresses (q…, p…): it refuses token-aware ones.
 export const NEAR_BCH = 'nep141:bch.omft.near'
@@ -359,13 +368,9 @@ class OneClickError extends Error {
 }
 
 const request = async <T,>(path: string, init?: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal }): Promise<T> => {
-  const [base, auth] = nearEndpoint()
-  const response = await fetch(`${base}${path}`, {
+  const response = await oneClickFetch(`${nearBase()}${path}`, {
     method: init?.method ?? 'GET',
-    headers: {
-      ...auth,
-      ...(init?.body === undefined ? {} : { 'Content-Type': 'application/json' })
-    },
+    headers: init?.body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),
     // A redirect would carry the server's JWT to another host.
     redirect: 'error',
