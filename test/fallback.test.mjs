@@ -61,16 +61,16 @@ test('plan and rate-limit errors move a JSON-RPC call on; a revert is the chain 
 test('the EVM provider skips a node that serves another chain and rotates past a dead one', async t => {
   const { getProvider } = await import('../src/lib/evm-rpc.ts')
   const { EVM_RPC_URLS } = await import('../src/lib/endpoints.ts')
-  const [wrong, dead, good] = EVM_RPC_URLS.BERA
+  const [wrong, dead, good] = EVM_RPC_URLS.GNO
   const calls = []
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const { method } = JSON.parse(init.body)
     calls.push([url, method])
     if (url === dead) throw new TypeError('fetch failed')
-    if (method === 'eth_chainId') return Response.json({ jsonrpc: '2.0', id: 1, result: url === wrong ? '0x1' : '0x138de' })
+    if (method === 'eth_chainId') return Response.json({ jsonrpc: '2.0', id: 1, result: url === wrong ? '0x1' : '0x64' })
     return Response.json({ jsonrpc: '2.0', id: 1, result: '0x2a' })
   })
-  const provider = await getProvider('BERA')
+  const provider = await getProvider('GNO')
   assert.equal(await provider.getBlockNumber(), 42)
   assert.ok(!calls.some(([url, method]) => url === wrong && method !== 'eth_chainId'), 'a node on another chain never serves a read')
   assert.ok(calls.some(([url, method]) => url === good && method === 'eth_blockNumber'))
