@@ -16,7 +16,7 @@ import { resolveQuoteError } from '@/lib/errors'
 import { FORWARD_DEADLINE_MS, findNearToken, getNearQuote, getNearStatus, getNearTokens, interpretNearStatus, isNearChain, nearExplorerUrl, nearSlippageBps, submitNearDeposit, type NearRoute, type NearQuoteRequest } from '@/lib/near-intents'
 import { REFUND_AFTER_SECONDS, REFUND_FEE_CAP, SALE_FLOOR_TOLERANCE_BPS, shapeShiftSaleSats } from '@/lib/router-contract'
 import { buildTokenSend, routedDeposit } from '@/lib/router-sale-legs'
-import { getShapeShiftBridgeRoute, getShapeShiftQuote, getShapeShiftStatus, interpretShapeShiftStatus, shapeShiftAssetId, type ShapeShiftRoute } from '@/lib/shapeshift'
+import { getShapeShiftBridgeRoute, getShapeShiftQuote, getShapeShiftStatus, interpretShapeShiftStatus, shapeShiftPair, type ShapeShiftRoute } from '@/lib/shapeshift'
 import { sourceTransactionId } from '@/lib/source-transaction'
 import { DEPOSIT_FEE_RESERVE, checkDepositMemo, checkInbound, type InboundAddress } from '@/lib/thorchain-deposit'
 import { callWorker } from '@/server/auto-bridge/proxy'
@@ -189,8 +189,7 @@ const poolDecimals = async (asset: string) => {
 
 // --- ShapeShift leg (deposit-address swaps; Any-network free pairs, and plain BCH when mapped) ------
 
-const shapeShiftAvailable = (sellAsset: string, buyAsset: string) =>
-  BridgeConfig.shapeshift && !!shapeShiftAssetId(sellAsset) && !!shapeShiftAssetId(buyAsset)
+const shapeShiftAvailable = (sellAsset: string, buyAsset: string) => BridgeConfig.shapeshift && !!shapeShiftPair(sellAsset, buyAsset)
 
 const assetDecimals = async (asset: string) => {
   if (asset === BridgeConfig.buyAsset || asset.toUpperCase().startsWith('BCH.')) return 8
