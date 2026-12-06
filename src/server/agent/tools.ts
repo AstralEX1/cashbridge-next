@@ -411,9 +411,16 @@ const getBridgeQuote = async (args: Args) => {
         : Promise.resolve(undefined),
       shapeOk ? shapeShiftQuote(external, BridgeConfig.buyAsset, amount, percent) : Promise.resolve(undefined)
     ])
+    // The Cauldron second legs side by side; one that fails (too small for that route's BCH) leaves only its route out.
+    const [thorSecond, nearSecond, shapeSecond] = await Promise.allSettled([
+      thor.status === 'fulfilled' ? tokenBuyFromBch(token, thor.value.expectedBuyAmount) : undefined,
+      near.status === 'fulfilled' && near.value ? tokenBuyFromBch(token, near.value.expectedBuyAmount) : undefined,
+      shape.status === 'fulfilled' && shape.value ? tokenBuyFromBch(token, shape.value.expectedBuyAmount) : undefined
+    ])
     const parts: Array<{ status: PromiseSettledResult<unknown>; built?: ComparedRoute; reasonName: string }> = []
-    if (thor.status === 'fulfilled') {
-      const second = await tokenBuyFromBch(token, thor.value.expectedBuyAmount)
+    if (thor.status === 'fulfilled' && thorSecond.status === 'rejected') parts.push({ status: thorSecond, reasonName: 'thorchain' })
+    else if (thor.status === 'fulfilled' && thorSecond.status === 'fulfilled' && thorSecond.value) {
+      const second = thorSecond.value
       parts.push({
         status: thor,
         reasonName: 'thorchain',
@@ -426,8 +433,9 @@ const getBridgeQuote = async (args: Args) => {
         }
       })
     } else parts.push({ status: thor, reasonName: 'thorchain' })
-    if (near.status === 'fulfilled' && near.value) {
-      const second = await tokenBuyFromBch(token, near.value.expectedBuyAmount)
+    if (near.status === 'fulfilled' && near.value && nearSecond.status === 'rejected') parts.push({ status: nearSecond, reasonName: 'near_intents' })
+    else if (near.status === 'fulfilled' && near.value && nearSecond.status === 'fulfilled' && nearSecond.value) {
+      const second = nearSecond.value
       parts.push({
         status: near,
         reasonName: 'near_intents',
@@ -440,8 +448,9 @@ const getBridgeQuote = async (args: Args) => {
         }
       })
     } else if (BridgeConfig.routerNear && nearAvailable(external)) parts.push({ status: near, reasonName: 'near_intents' })
-    if (shape.status === 'fulfilled' && shape.value) {
-      const second = await tokenBuyFromBch(token, shape.value.expectedBuyAmount)
+    if (shape.status === 'fulfilled' && shape.value && shapeSecond.status === 'rejected') parts.push({ status: shapeSecond, reasonName: 'shapeshift' })
+    else if (shape.status === 'fulfilled' && shape.value && shapeSecond.status === 'fulfilled' && shapeSecond.value) {
+      const second = shapeSecond.value
       parts.push({
         status: shape,
         reasonName: 'shapeshift',
