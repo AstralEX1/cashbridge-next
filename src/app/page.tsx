@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowRight, FileLock2, Globe, KeyRound, PenLine, Undo2 } from 'lucide-react'
+import { AwardBadge } from '@/components/landing/award-badge'
 import { BeamDiagram } from '@/components/landing/beam-diagram'
 import { InView } from '@/components/landing/in-view'
 import { LandingVideo } from '@/components/landing/landing-video'
@@ -73,6 +74,7 @@ export default function Page() {
       <main>
         <section className="landing-hero">
           <div className="landing-hero-copy">
+            <AwardBadge />
             <h1>
               Bridge anything to <em>Bitcoin Cash</em>.
             </h1>
