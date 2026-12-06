@@ -96,7 +96,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ path
     status: 200,
     headers: {
       'Content-Type': type,
-      'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
+      // A CID names its content, so the answer never changes; s-maxage lets Vercel's CDN keep it too.
+      'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable',
       // SVG is untrusted active content when opened directly, even when <img> cannot run it.
       'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",
       'X-Content-Type-Options': 'nosniff',
