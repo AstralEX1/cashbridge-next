@@ -3,14 +3,16 @@ import { join } from 'node:path'
 import { loadConfig, readCredential } from '@/server/auto-bridge/config'
 import { OrderStore } from '@/server/auto-bridge/store'
 
-// The loop proves the BCH node ready on every pass. An order request reuses a recent proof instead of queueing its own
-// behind the worker's calls: on a slow provider (one request per 15 s) that wait outlasted the site's 12 s proxy deadline,
-// the page showed "Router unavailable" for an order that was then created, and Try again made another one.
+// An order request reuses a recent proof instead of queueing its own behind the worker's calls: on a slow provider (one
+// request per 15 s) that wait outlasted the site's 12 s proxy deadline, the page showed "Router unavailable" for an order
+// that was then created, and Try again made another one. The loop proves it again once a minute, not on every 5 s pass,
+// so an idle Router does not spend a rate-limited node's calls on getblockchaininfo.
 export const READY_REUSE_MS = 5 * 60_000
+export const LOOP_READY_REUSE_MS = 60_000
 export const readiness = (check: () => Promise<void>, now = Date.now) => {
   let provenAt = -Infinity
-  return async (reuse = false) => {
-    if (reuse && now() - provenAt < READY_REUSE_MS) return
+  return async (reuseMs = 0) => {
+    if (now() - provenAt < reuseMs) return
     try {
       await check()
       provenAt = now()
@@ -38,7 +40,7 @@ export async function runWorker() {
   const server = await startOrderServer(
     orders,
     async (amount, category, side = 'buy') => {
-      await ready(true)
+      await ready(READY_REUSE_MS)
       return quoteToken({ category, side, amount })
     },
     socketPath(),
@@ -68,7 +70,7 @@ export async function runWorker() {
         continue
       }
       try {
-        await ready()
+        await ready(LOOP_READY_REUSE_MS)
       } catch (error) {
         console.warn(`BCH node is not ready; delaying order processing: ${reasonOf(error)}`)
         await new Promise<void>(resolve => setTimeout(resolve, config.pollMs))
