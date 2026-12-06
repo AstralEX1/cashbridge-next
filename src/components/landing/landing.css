@@ -176,10 +176,53 @@
   animation: landing-rise 600ms var(--ease-out) both;
 }
 .landing-hero-copy > :nth-child(2) {
-  animation-delay: 90ms;
+  animation-delay: 60ms;
 }
 .landing-hero-copy > :nth-child(3) {
-  animation-delay: 200ms;
+  animation-delay: 140ms;
+}
+.landing-hero-copy > :nth-child(4) {
+  animation-delay: 240ms;
+}
+
+/* Award badge over the heading: gold laurels around two short lines. */
+.landing-award {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+  line-height: 1.2;
+  text-align: center;
+  transition: opacity 160ms var(--ease-out);
+}
+.landing-award svg {
+  flex: none;
+  width: 18px;
+  height: 50px;
+  color: #e9c46a;
+}
+.landing-award svg:last-child {
+  transform: scaleX(-1);
+}
+.landing-award small {
+  display: block;
+  color: #e9c46a;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.landing-award strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+@media (hover: hover) and (pointer: fine) {
+  .landing-award:hover {
+    opacity: 0.8;
+  }
 }
 .landing-hero-video {
   animation: landing-settle 700ms var(--ease-out) 240ms both;
