@@ -8,6 +8,7 @@ import { useAssetFrom, useAssetTo, useCustomInterval, useCustomQuantity, useSlip
 import { getNetworkQuotes, getQuotes, QuoteTimeoutError } from '@/lib/api'
 import { BelowMinimumError, isTradingHaltedError, resolveQuoteError } from '@/lib/errors'
 import { isHoudiniProvider } from '@/lib/swap-helpers'
+import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useTokenSale } from '@/hooks/use-token-sale'
 import { useSwapStore } from '@/store/swap-store'
 import { useAutomaticBridge } from '@/hooks/use-automatic-bridge'
@@ -66,13 +67,18 @@ export const useQuote = (): UseQuote => {
   const bchToken = useSwapStore(state => state.bchToken)
   // A swap that stays on Bitcoin Cash is priced on Cauldron alone (useBchSwap).
   const onBch = useSwapStore(state => state.reverse && state.localTo !== undefined)
-  const sale = useTokenSale(!openNetworks && reverse ? bchToken : null, valueFrom.toSignificant())
+  // Each keystroke would otherwise reach THORChain, 1Click and ShapeShift: quote the amount once typing pauses. The
+  // last quote stays on screen as loading meanwhile, as it does through a refetch.
+  const typed = valueFrom.toSignificant()
+  const amount = useDebouncedValue(typed, 350)
+  const typing = typed !== amount
+  const sale = useTokenSale(!openNetworks && reverse ? bchToken : null, amount)
   const sellAsset = openNetworks ? assetFrom?.identifier : reverse ? BridgeConfig.buyAsset : assetFrom?.identifier
   // Bridge forward settles native BCH (CashToken afterwards on Cauldron). Open networks quotes the selected
   // pair. NEAR Intents only settles BCH.BCH on one side.
   const buyAsset = openNetworks ? assetTo?.identifier : reverse ? assetFrom?.identifier : BridgeConfig.buyAsset
   const sellAmount =
-    !openNetworks && reverse && bchToken ? sale.bridgeAmount : valueFrom.eqValue(0) ? undefined : valueFrom.toSignificant()
+    !openNetworks && reverse && bchToken ? sale.bridgeAmount : Number(amount) === 0 ? undefined : amount
   const { automatic } = useAutomaticBridge()
   // A Router sale through ShapeShift deposits an exact amount under its floor; the rest comes back as BCH.
   const exactSale = !openNetworks && reverse && bchToken && automatic && sale.quote ? shapeShiftSaleSats(sale.quote.output) : undefined
@@ -222,7 +228,7 @@ export const useQuote = (): UseQuote => {
   const waiting = isLoading && !isPlaceholderData && !routes
   const saleLoading = reverse && !!bchToken && sale.isLoading
   return {
-    isLoading: waiting || isRefetching || saleLoading,
+    isLoading: waiting || isRefetching || saleLoading || typing,
     refetch,
     quote: error || waiting ? undefined : quote,
     routes: error ? undefined : routes,
