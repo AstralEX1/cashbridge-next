@@ -65,7 +65,8 @@ export class OrderStore {
         txid TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id),
         status TEXT NOT NULL, payload TEXT NOT NULL
       );
-      CREATE INDEX IF NOT EXISTS attempts_order ON attempts(order_id);`)
+      CREATE INDEX IF NOT EXISTS attempts_order ON attempts(order_id);
+      CREATE INDEX IF NOT EXISTS orders_script ON orders(json_extract(payload,'$.binding.lockingBytecode'));`)
     this.db.prepare('INSERT OR IGNORE INTO metadata VALUES (?, ?)').run('wallet', xpub)
     if ((this.db.prepare('SELECT value FROM metadata WHERE name=?').get('wallet') as { value: string }).value !== xpub) {
       this.db.close()
