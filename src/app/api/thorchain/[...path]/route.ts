@@ -16,8 +16,8 @@ const proxy: UpstreamProxy = {
   // Served at /api/thorchain/v1/*, mirroring the upstream's versioned base.
   version: 'v1',
   endpoints: [
-    { method: 'GET', path: /^providers$/ },
-    { method: 'GET', path: /^tokens$/, query: ['provider'] },
+    { method: 'GET', path: /^providers$/, cacheSeconds: 300 },
+    { method: 'GET', path: /^tokens$/, query: ['provider'], cacheSeconds: 300 },
     { method: 'GET', path: /^balance$/, query: ['chain', 'address', 'identifier'] },
     { method: 'POST', path: /^quote$/ },
     { method: 'POST', path: /^track$/ },

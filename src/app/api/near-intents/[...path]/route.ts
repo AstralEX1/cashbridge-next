@@ -12,7 +12,8 @@ const DEFAULT_UPSTREAM = 'https://1click.chaindefuser.com/v0'
 const proxy: UpstreamProxy = {
   version: 'v0',
   endpoints: [
-    { method: 'GET', path: /^tokens$/ },
+    // The list carries prices, so the CDN keeps it only a minute.
+    { method: 'GET', path: /^tokens$/, cacheSeconds: 60 },
     { method: 'GET', path: /^status$/, query: ['depositAddress'] },
     { method: 'POST', path: /^quote$/ },
     { method: 'POST', path: /^deposit\/submit$/ }

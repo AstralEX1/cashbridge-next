@@ -145,3 +145,15 @@ test("a JWT's expiry is passed on, without the token", async () => {
   process.env.NEAR_INTENTS_JWT = JWT
   assert.equal((await call('POST', ['v0', 'quote'], { body: '{}' })).headers.get('x-partner-credential'), null, 'an opaque token has no expiry to show')
 })
+
+test('the token catalog is cached on the CDN when it answers; quotes and failed catalogs are not', async () => {
+  const tokens = await call('GET', ['v0', 'tokens'])
+  assert.equal(tokens.status, 200)
+  assert.match(tokens.headers.get('cache-control'), /^public, s-maxage=60/)
+  const quote = await call('POST', ['v0', 'quote'], { body: JSON.stringify({ dry: true, swapType: 'EXACT_INPUT' }) })
+  assert.equal(quote.headers.get('cache-control'), 'no-store')
+  upstreamStatuses.push(500, 500)
+  const failed = await call('GET', ['v0', 'tokens'])
+  assert.equal(failed.status, 500)
+  assert.equal(failed.headers.get('cache-control'), 'no-store')
+})

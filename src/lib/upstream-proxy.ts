@@ -10,7 +10,8 @@ const UPSTREAM_TIMEOUT_MS = 20_000
 const MAX_BODY_BYTES = 16 * 1024
 const RETRYABLE_UPSTREAM_STATUSES = new Set([502, 503, 504])
 
-type Endpoint = { method: 'GET' | 'POST'; path: RegExp; query?: string[] }
+// `cacheSeconds`: a public catalog every visitor gets the same answer for; the CDN keeps a good answer that long.
+type Endpoint = { method: 'GET' | 'POST'; path: RegExp; query?: string[]; cacheSeconds?: number }
 
 export type UpstreamProxy = {
   version: string // the first path segment, mirroring the upstream's versioned base
@@ -45,7 +46,7 @@ function resolve(proxy: UpstreamProxy, method: string, fullPath: string[], searc
     query.set(key, value)
   }
 
-  return { path: path.map(encodeURIComponent).join('/'), query: query.toString() }
+  return { path: path.map(encodeURIComponent).join('/'), query: query.toString(), cacheSeconds: endpoint.cacheSeconds }
 }
 
 export async function forwardUpstream(proxy: UpstreamProxy, req: NextRequest, path: string[], method: 'GET' | 'POST') {
@@ -131,7 +132,10 @@ export async function forwardUpstream(proxy: UpstreamProxy, req: NextRequest, pa
     status: upstream.status,
     headers: {
       'Content-Type': upstream.headers.get('content-type')?.startsWith('application/json') ? 'application/json' : 'text/plain',
-      'Cache-Control': 'no-store',
+      'Cache-Control':
+        target.cacheSeconds && upstream.ok
+          ? `public, s-maxage=${target.cacheSeconds}, stale-while-revalidate=${target.cacheSeconds * 10}`
+          : 'no-store',
       ...(credential && { 'X-Partner-Credential': credential })
     }
   })
