@@ -76,6 +76,8 @@ const tokenAmount = (units: bigint | string, token: Pick<CauldronToken, 'decimal
 const REVIEW_TTL_MS = 60_000
 // The chains are polled often: a BCH outbound shows up in the mempool within seconds.
 const POLL_MS = 8_000
+// Forward BCH that waits for the user's token swap only needs to be seen still unspent; each check opens a Fulcrum socket.
+const WAITING_POLL_MS = 30_000
 
 import { withLock } from '@/lib/bridge-first-leg'
 import { ReverseOperationPanel, SignHint, type SignPhase } from '@/components/swap/reverse-bridge'
@@ -181,7 +183,7 @@ const BridgeSync = ({ tx }: { tx: BridgeTx }) => {
       await syncBridge(tx, update, setDetails)
       return Date.now()
     },
-    refetchInterval: POLL_MS,
+    refetchInterval: tx.bridge.stage === 'bch_ready' && tx.bridge.direction !== 'reverse' ? WAITING_POLL_MS : POLL_MS,
     // Keeps following while the user is in the wallet app or another tab.
     refetchIntervalInBackground: true,
     retry: false
