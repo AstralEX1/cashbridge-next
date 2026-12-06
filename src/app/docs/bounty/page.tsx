@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { DocsArticle } from '@/components/docs/docs-ui'
-import { BlazeConfig } from '@/config'
+import { AppConfig, BlazeConfig } from '@/config'
 
 export const metadata: Metadata = {
   title: 'The bounty, line by line',
@@ -100,12 +100,28 @@ const LINES: { asks: string; answer: ReactNode; check: ReactNode }[] = [
   },
   {
     asks: 'Mainnet Track: a banner with the deck, the repository and a CashTokens address',
-    answer: `The banner at the top of every page links the presentation and the source code${BlazeConfig.emberAddress ? ' and shows the CashTokens address' : ''}.`,
-    check: <Link href="/">Home page</Link>
+    answer: BlazeConfig.emberAddress ? (
+      <>
+        CashTokens address: <code className="break-all">{BlazeConfig.emberAddress}</code>
+      </>
+    ) : (
+      'The presentation and the source code.'
+    ),
+    check: (
+      <>
+        <a href={BlazeConfig.deckUrl} target="_blank" rel="noopener noreferrer">
+          Presentation
+        </a>
+        ,{' '}
+        <a href={AppConfig.repoUrl} target="_blank" rel="noopener noreferrer">
+          Source code
+        </a>
+      </>
+    )
   },
   {
     asks: 'Mainnet Track: a pre-existing project shows a demo from before the hackathon',
-    answer: 'The banner says what existed before 14 November 2026 and links the pre-BLAZE demo, which lists those mainnet transactions.',
+    answer: 'The pre-BLAZE demo lists those mainnet transactions.',
     check: <Link href="/docs/demo">Pre-BLAZE demo</Link>
   }
 ]

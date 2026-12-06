@@ -1,7 +1,6 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { BlazeBanner } from '@/components/blaze-banner'
 import { GlobalDialog } from '@/components/global-dialog'
 import { Swap } from '@/components/swap/swap'
 import { AppConfig } from '@/config'
@@ -9,7 +8,6 @@ import { AppConfig } from '@/config'
 export function SwapPage() {
   return (
     <main className="bridge-page">
-      <BlazeBanner />
       <header className="mx-auto mb-8 flex w-full max-w-[514px] items-center gap-2.5">
         <Link href="/" className="flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2">
           <Image src={AppConfig.logo} alt="" width={32} height={32} priority />

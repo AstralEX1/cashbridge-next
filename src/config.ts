@@ -20,7 +20,7 @@ export const AppConfig = {
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || ''
 }
 
-// BCH BLAZE 2026 entry banner at the top of the home page. An empty link hides its item.
+// BCH BLAZE entry links, shown in the docs.
 export const BlazeConfig = {
   videoUrl: 'https://x.com/AstralEX163/status/2124059434062426491',
   deckUrl: 'https://docs.google.com/presentation/d/10QzqBM5q4LqizofkMIvxiYTlVTVbbakIAeEfJrDDGG0/edit?usp=sharing',
