@@ -72,9 +72,11 @@ export const Swap = () => {
   useUrlParams()
   useResolveSource()
 
+  // The bridge's own deposits size with THORChain's, Maya's, Chainflip's and NEAR's lists (1Click tokens also register
+  // their decimals as they load); the large DEX lists (about 4 MB) serve only Any-network pairs, so they wait for it.
   useEffect(() => {
-    AssetValue.loadStaticAssets()
-  }, [])
+    AssetValue.loadStaticAssets(openNetworks ? undefined : ['thorchain', 'mayachain', 'chainflip', 'near'])
+  }, [openNetworks])
 
   // An asset the native protocols do not list is replaced, so the form never quotes one they do not know.
   useEffect(() => {
