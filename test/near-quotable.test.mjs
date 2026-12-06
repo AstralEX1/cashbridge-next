@@ -37,7 +37,7 @@ test('a quotable list that could not be built is not cached', async t => {
   assert.equal(res.headers.get('cache-control'), 'no-store')
 })
 
-test('the 1Click token list is read again after five minutes, and a failed read keeps the last list', async t => {
+test('the 1Click token list is read again after five minutes behind the last list, and a failed read keeps it', async t => {
   const { getNearTokens } = await import('../src/lib/near-intents.ts')
   t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
   let answer = [{ symbol: 'A' }]
@@ -49,12 +49,18 @@ test('the 1Click token list is read again after five minutes, and a failed read 
   assert.deepEqual(await getNearTokens(), [{ symbol: 'A' }])
   answer = [{ symbol: 'B' }]
   assert.deepEqual(await getNearTokens(), [{ symbol: 'A' }], 'kept while fresh')
+  const settle = () => new Promise(resolve => setImmediate(resolve))
   t.mock.timers.tick(5 * 60_000 + 1)
-  assert.deepEqual(await getNearTokens(), [{ symbol: 'B' }], 'read again once old')
+  assert.deepEqual(await getNearTokens(), [{ symbol: 'A' }], 'once old, the last list is served while it is read again')
+  await settle()
+  assert.deepEqual(await getNearTokens(), [{ symbol: 'B' }], 'then the new one')
   t.mock.timers.tick(5 * 60_000 + 1)
   answer = undefined
   assert.deepEqual(await getNearTokens(), [{ symbol: 'B' }], 'a failed read serves the last list')
+  await settle()
   answer = [{ symbol: 'C' }]
-  assert.deepEqual(await getNearTokens(), [{ symbol: 'C' }], 'and asks again on the next call')
+  assert.deepEqual(await getNearTokens(), [{ symbol: 'B' }], 'and asks again on the next call')
+  await settle()
+  assert.deepEqual(await getNearTokens(), [{ symbol: 'C' }])
   assert.equal(reads, 4)
 })

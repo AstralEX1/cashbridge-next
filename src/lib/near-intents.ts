@@ -382,7 +382,7 @@ const request = async <T,>(path: string, init?: { method?: 'GET' | 'POST'; body?
   return json as T
 }
 
-// The list carries prices, so it is read again after a few minutes; a failed read keeps serving the last list.
+// The list carries prices, so it is read again after a few minutes; the last list is served while it loads and if it fails.
 const TOKENS_TTL_MS = 5 * 60_000
 let tokens: { at: number; list: Promise<OneClickToken[]> } | undefined
 export const getNearTokens = () => {
@@ -395,6 +395,8 @@ export const getNearTokens = () => {
       throw error
     })
     tokens = { at: Date.now(), list }
+    // Callers that already had a list keep it while the new one loads, so a slow 1Click never holds them up.
+    if (stale) return stale
   }
   return tokens.list
 }
