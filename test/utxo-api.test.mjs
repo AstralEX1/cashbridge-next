@@ -10,6 +10,7 @@ import { address, networks, Transaction } from 'bitcoinjs-lib'
 import { NextRequest } from 'next/server.js'
 import { BLOCKCHAIR_CHAINS } from '../src/lib/blockchair.ts'
 import { utxoPayout } from '../src/lib/payout-check.ts'
+import { markUp } from '../src/lib/fallback.ts'
 import { outputScriptHex, UTXO_CHAINS } from '../src/lib/utxo-api.ts'
 
 const route = await import('../src/app/api/blockchair/[...path]/route.ts')
@@ -18,6 +19,8 @@ const realWebSocket = globalThis.WebSocket
 afterEach(() => {
   globalThis.fetch = realFetch
   globalThis.WebSocket = realWebSocket
+  // Explorers a test failed are asked last for a minute; each test starts from the listed order.
+  for (const { explorers } of Object.values(UTXO_CHAINS)) for (const explorer of explorers) markUp(explorer.name)
 })
 
 const hex = bytes => Buffer.from(bytes).toString('hex')
@@ -499,4 +502,17 @@ test('the UTXO toolbox builds Dogecoin and Bitcoin transactions through the rout
   const utxos = await btcToolbox.getInputsOutputsFee({ assetValue: AssetValue.from({ chain: Chain.Bitcoin, value: 0.0001 }), recipient: btc, sender: btc, feeRate: 2 })
   assert.equal(utxos.inputs[0].value, 370_000)
   assert.equal(calls.some(c => c.url.startsWith(MEMPOOL)), true)
+})
+
+test('an explorer that just failed is asked after the others', async () => {
+  const hashB = 'b'.repeat(64)
+  const notFound = h => [`https://${h}.trezor.io/api/v2/tx/${hashB}`, json({ error: `Transaction '${hashB}' not found` }, 400)]
+  upstreams(Object.fromEntries([['doge1', down], ['doge2', null], ['doge3', null]].map(([h, f]) => (f ? [`https://${h}.trezor.io/api/v2/tx/${hashB}`, f()] : notFound(h)))))
+  await call(['dogecoin', 'dashboards', 'transaction', hashB])
+  const first = calls.map(c => c.url).filter(u => u.includes('trezor')).map(u => new URL(u).host)
+  calls.length = 0
+  await call(['dogecoin', 'dashboards', 'transaction', hashB])
+  const second = calls.map(c => c.url).filter(u => u.includes('trezor')).map(u => new URL(u).host)
+  assert.equal(first[0], 'doge1.trezor.io')
+  assert.equal(second.at(-1), 'doge1.trezor.io', 'the failed explorer moves to the back')
 })

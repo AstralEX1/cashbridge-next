@@ -359,16 +359,22 @@ export const UTXO_CHAINS: Record<string, { network?: Network; explorers: Explore
   zcash: { explorers: [blockchair('zcash'), blockbook('https://zec1.trezor.io')] }
 }
 
+// Explorers that just failed are asked last for a minute (src/lib/fallback.ts), so a slow or rate-limited one does not
+// cost every request its timeout.
 async function firstAnswer<T>(explorers: Explorer[], run: (explorer: Explorer) => Promise<T | null>): Promise<T | null> {
   const failures: string[] = []
   let unknown = false
-  for (const explorer of explorers) {
+  const byName = new Map(explorers.map(explorer => [explorer.name, explorer]))
+  for (const name of ordered([...byName.keys()])) {
+    const explorer = byName.get(name)!
     try {
       const answer = await run(explorer)
+      markUp(name)
       if (answer !== null) return answer
       unknown = true
     } catch (error) {
       if (error instanceof Rejected) throw error
+      markDown(name)
       failures.push(`${explorer.name}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
