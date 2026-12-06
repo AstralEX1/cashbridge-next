@@ -97,7 +97,7 @@ async function call(path, { method = 'GET', body, query = '', headers } = {}) {
     body
   })
   const res = await route[method](req, { params: Promise.resolve({ path }) })
-  return { status: res.status, body: await res.json() }
+  return { status: res.status, body: await res.json(), cache: res.headers.get('cache-control') }
 }
 
 const esploraAddress = { chain_stats: { funded_txo_sum: 500_000, spent_txo_sum: 100_000, tx_count: 3 }, mempool_stats: { funded_txo_sum: 20_000, spent_txo_sum: 0, tx_count: 1 } }
@@ -168,6 +168,8 @@ test('Blockbook (Dogecoin) is read for the address, its coins and a transaction 
 
   const raw = await call(['dogecoin', 'raw', 'transaction', hashA])
   assert.deepEqual(raw.body.data, { [hashA]: { raw_transaction: 'deadbeef' } })
+  assert.match(raw.cache, /immutable/, 'a found transaction never changes')
+  assert.equal(outputs.cache, 'no-store')
 
   // The payout check reads exactly this: a mempool transaction paying the destination with the deposit's memo.
   const transaction = await call(['dogecoin', 'dashboards', 'transaction', hashA])
@@ -249,7 +251,9 @@ test('an unknown transaction is an empty dashboard once every explorer has said 
   const notFound = Object.fromEntries(['doge1', 'doge2', 'doge3'].map(h => [`https://${h}.trezor.io/api/v2/tx/${hashA}`, json({ error: `Transaction '${hashA}' not found` }, 400)]))
   upstreams(notFound)
   assert.deepEqual((await call(['dogecoin', 'dashboards', 'transaction', hashA])).body.data, {})
-  assert.deepEqual((await call(['dogecoin', 'raw', 'transaction', hashA])).body.data, {})
+  const unknownRaw = await call(['dogecoin', 'raw', 'transaction', hashA])
+  assert.deepEqual(unknownRaw.body.data, {})
+  assert.equal(unknownRaw.cache, 'no-store', 'an unknown transaction may still appear')
 
   upstreams({ [`${MEMPOOL}/tx/${hashA}`]: text('Transaction not found', 404), [`${BLOCKSTREAM}/tx/${hashA}`]: down(), [`https://btc1.trezor.io/api/v2/tx/${hashA}`]: text('x', 500) })
   assert.equal((await call(['bitcoin', 'dashboards', 'transaction', hashA])).body.data[hashA], undefined, 'one explorer not knowing it, the rest failing')

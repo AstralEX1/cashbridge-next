@@ -27,7 +27,9 @@ function badRequest(message: string) {
   return apiError(400, 'bad_request', message, 'Check the address, transaction hash or hex and try again.')
 }
 
-const answer = (data: unknown) => NextResponse.json({ data, context: { code: 200 } }, { headers: { 'Cache-Control': 'no-store' } })
+const answer = (data: unknown, cacheControl = 'no-store') => NextResponse.json({ data, context: { code: 200 } }, { headers: { 'Cache-Control': cacheControl } })
+// A transaction's bytes never change once found, and signing reads each input's parent again.
+const IMMUTABLE = 'public, max-age=31536000, s-maxage=31536000, immutable'
 
 async function serve(req: NextRequest, path: string[], method: 'GET' | 'POST') {
   if (!isSameOrigin(req)) {
@@ -61,7 +63,11 @@ async function serve(req: NextRequest, path: string[], method: 'GET' | 'POST') {
     }
 
     if (rest.length === 3 && a === 'dashboards' && b === 'transaction') return HASH.test(target) ? answer(await transactionDashboard(chain, target)) : badRequest('Invalid transaction hash')
-    if (rest.length === 3 && a === 'raw' && b === 'transaction') return HASH.test(target) ? answer(await rawTransaction(chain, target)) : badRequest('Invalid transaction hash')
+    if (rest.length === 3 && a === 'raw' && b === 'transaction') {
+      if (!HASH.test(target)) return badRequest('Invalid transaction hash')
+      const raw = await rawTransaction(chain, target)
+      return answer(raw, Object.keys(raw).length ? IMMUTABLE : 'no-store')
+    }
 
     // Addresses need a script derivation, which only the chains with a network have.
     if (!network) return badPath()
