@@ -109,6 +109,8 @@ export function BchWalletProvider({ children }: { children: ReactNode }) {
   // Lazy state runs during this render, before the hook's mount effect reads the stored session.
   useState(migrateLegacyBchSession)
   const wc = useWizardConnect({ dappName: AppConfig.appName, persistSession: true, sessionKey: SESSION_KEY })
+  // The hook hands back a new object each render; callbacks depend on its fields, so the context value stays put.
+  const wcConnect = wc.connect
   const wc2 = useBchWalletConnect()
   const wc2Active = wc2.state !== 'idle'
   const activeBridge = useActiveBridge()
@@ -242,8 +244,8 @@ export function BchWalletProvider({ children }: { children: ReactNode }) {
 
   const connectWizard = useCallback(() => {
     if (wc.state === 'disconnected') clearBchSession()
-    wc.connect()
-  }, [wc])
+    wcConnect()
+  }, [wc.state, wcConnect])
 
   // Documented order: clear the stored session, then the hook sends the wallet a disconnect and
   // tears down the relay.
@@ -319,8 +321,8 @@ export function BchWalletProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!pairPending || wc.state !== 'idle') return
     setPairPending(false)
-    wc.connect()
-  }, [pairPending, wc])
+    wcConnect()
+  }, [pairPending, wc.state, wcConnect])
 
   // WizardConnect's manager signs as is; the pre-sign check only adds that the wallet has not ended
   // the session. 'reconnecting' still counts as live: a phone wallet in the background answers once
