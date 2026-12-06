@@ -6,7 +6,8 @@ import { nearScanProblem, readNearTransfers } from '@/server/near-scan'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-export const maxDuration = 20
+// Above the 20 s 1Click token read on a cold instance, so the feed still answers then.
+export const maxDuration = 30
 
 // The Cashbridge Router's newest orders and the site's NEAR Intents transfers for the scanner page, or with
 // `?address=` the ones tied to that wallet. `orders: null` means the Router could not be read (or cannot search by

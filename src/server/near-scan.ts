@@ -96,8 +96,7 @@ export const transferOf = (tokens: OneClickToken[], tx: ExplorerTx): NearTransfe
 
 // A swap tied to `address`: it paid it, refunds to it, or was sent from it. The explorer writes a BCH sender in
 // legacy form and a recipient in CashAddr, so BCH addresses compare by the script they pay; EVM ones in any case.
-export const nearOwnedBy = (tx: ExplorerTx, address: string) => {
-  const script = addressToLockingBytecode(address)
+export const nearOwnedBy = (tx: ExplorerTx, address: string, script = addressToLockingBytecode(address)) => {
   const key = (value: string) => (/^0x[0-9a-f]{40}$/i.test(value) ? value.toLowerCase() : value)
   const owners = [tx.recipient, tx.refundTo, ...(Array.isArray(tx.senders) ? tx.senders : [])]
   return owners.some(owner => typeof owner === 'string' && (key(owner) === key(address) || (!!script && addressToLockingBytecode(owner) === script)))
@@ -108,5 +107,11 @@ export const nearOwnedBy = (tx: ExplorerTx, address: string) => {
 export async function readNearTransfers(address?: string): Promise<NearTransfer[] | undefined> {
   const [list, tokens] = await Promise.all([explorerList(), getNearTokens().catch((): OneClickToken[] => [])])
   if (!list) return undefined
-  return list.filter(tx => !address || nearOwnedBy(tx, address)).flatMap(tx => transferOf(tokens, tx) ?? [])
+  // Without the token list every row would be dropped: say so rather than answer an empty feed.
+  if (!tokens.length && list.length) {
+    problem = 'NEAR Intents token list could not be read'
+    return undefined
+  }
+  const script = address && addressToLockingBytecode(address)
+  return list.filter(tx => !address || nearOwnedBy(tx, address, script)).flatMap(tx => transferOf(tokens, tx) ?? [])
 }
