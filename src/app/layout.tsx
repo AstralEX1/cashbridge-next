@@ -55,8 +55,6 @@ const crit = localFont({
   variable: '--font-crit',
   display: 'swap',
   src: [
-    { path: './fonts/Crit-Light-Trial.otf', weight: '300', style: 'normal' },
-    { path: './fonts/Crit-Light-Italic-Trial.otf', weight: '300', style: 'italic' },
     { path: './fonts/Crit-Regular-Trial.otf', weight: '400', style: 'normal' },
     { path: './fonts/Crit-Italic-Trial.otf', weight: '400', style: 'italic' },
     { path: './fonts/Crit-Medium-Trial.otf', weight: '500', style: 'normal' },
