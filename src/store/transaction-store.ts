@@ -309,7 +309,7 @@ let restored = false
 
 export const transactionStore = create<TransactionStore>()(
   persist(
-    set => ({
+    (set, get) => ({
       transactions: [],
 
       setTransaction: transaction => {
@@ -372,10 +372,18 @@ export const transactionStore = create<TransactionStore>()(
       },
 
       updateBridge: (uid, update) => {
+        const current = get().transactions.find(item => item.uid === uid)
+        if (!current || current.kind === 'send' || !current.bridge) return
+        const { hash, addressFrom, ...patch } = update(current.bridge, current)
+        // A poll that found nothing new changes nothing: no rewrite of the stored history in every tab, no new objects.
+        const unchanged =
+          (!hash || hash === current.hash) &&
+          (!addressFrom || addressFrom === current.addressFrom) &&
+          Object.entries(patch).every(([key, value]) => JSON.stringify(value) === JSON.stringify(current.bridge![key as keyof BridgeOperation]))
+        if (unchanged) return
         set(state => ({
           transactions: state.transactions.map(item => {
             if (item.uid !== uid || item.kind === 'send' || !item.bridge) return item
-            const { hash, addressFrom, ...patch } = update(item.bridge, item)
             const bridge = { ...item.bridge, ...patch, updatedAt: Date.now() }
             // Completion clears any earlier error: it is the final word on the operation.
             if (bridge.stage === 'completed') bridge.error = undefined

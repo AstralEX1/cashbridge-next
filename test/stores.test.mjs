@@ -229,3 +229,18 @@ test('a ?recipient= link fills the BCH destination like a paste, and the address
   assert.match(source, /params\.delete\('recipient'\)/, 'a copied link never carries the address')
   assert.match(source, /!useSwapStore\.getState\(\)\.reverse && takeLinkRecipient\(linkRecipient\)/, 'only the forward bridge takes it')
 })
+
+test('a bridge update that changes nothing leaves the stored history alone', async () => {
+  await restore([tx(op('first_leg_pending'))])
+  const writes = () => storage.get('tc-transactions')
+  const before = writes()
+  const item = transactionStore.getState().transactions[0]
+  transactionStore.getState().updateBridge('u1', () => ({}))
+  transactionStore.getState().updateBridge('u1', bridge => ({ stage: bridge.stage }))
+  assert.equal(writes(), before, 'no rewrite for an empty or equal patch')
+  assert.equal(transactionStore.getState().transactions[0], item, 'and the same object for subscribers')
+  transactionStore.getState().updateBridge('u1', () => ({ stage: 'bch_ready' }))
+  assert.equal(transactionStore.getState().transactions[0].bridge.stage, 'bch_ready')
+  assert.notEqual(writes(), before)
+  transactionStore.getState().removeTransaction('u1')
+})
