@@ -152,20 +152,30 @@ export class OrderStore {
   private all(): Order[] {
     return (this.db.prepare('SELECT payload FROM orders').all() as { payload: string }[]).map(row => JSON.parse(row.payload))
   }
+  // Every pass: orders holding coins or attempts, new ones, and paid ones whose BCH is still on its way (until the contract's
+  // refund time). The cold rotation shares a few slots between unpaid orders (every 5 min) and finished ones (hourly: they only
+  // wait for a stray coin to give back, and each check costs several calls on rate-limited nodes).
   nextWork(now = Date.now(), coldLimit = 5) {
-    const hot = this.db.prepare(`SELECT payload FROM orders WHERE state NOT IN ('completed','refunded','source_refunded','manual_review') AND
+    const hot = (this.db.prepare(`SELECT payload FROM orders WHERE state NOT IN ('completed','refunded','source_refunded','manual_review') AND
       (json_array_length(payload,'$.funding')>0 OR json_array_length(payload,'$.observedFunding')>0 OR
-      EXISTS(SELECT 1 FROM attempts WHERE order_id=orders.id) OR json_extract(payload,'$.createdAt')>?)
+      EXISTS(SELECT 1 FROM attempts WHERE order_id=orders.id) OR json_extract(payload,'$.createdAt')>? OR
+      (COALESCE(json_extract(payload,'$.sourceHash'),json_extract(payload,'$.inboundHash')) IS NOT NULL AND
+        COALESCE(json_extract(payload,'$.contract.refundAfter'),0)*1000>?))
       ORDER BY CASE WHEN EXISTS(SELECT 1 FROM attempts WHERE order_id=orders.id) THEN 0
       WHEN json_array_length(payload,'$.funding')>0 OR json_array_length(payload,'$.observedFunding')>0 THEN 1 ELSE 2 END, address_index`)
-      .all(now - 1800000) as { payload: string }[]
-    const cold = (this.db.prepare(`SELECT payload FROM orders WHERE COALESCE(json_extract(payload,'$.lastCheckedAt'),0)<=?
-      AND (state IN ('completed','refunded','source_refunded','manual_review') OR
-        (COALESCE(json_array_length(payload,'$.funding'),0)=0 AND COALESCE(json_array_length(payload,'$.observedFunding'),0)=0
-        AND NOT EXISTS(SELECT 1 FROM attempts WHERE order_id=orders.id) AND json_extract(payload,'$.createdAt')<=?))
+      .all(now - 1800000, now) as { payload: string }[]).map(row => JSON.parse(row.payload) as Order)
+    const hotIds = new Set(hot.map(order => order.id))
+    const cold = (this.db.prepare(`SELECT payload FROM orders WHERE
+      (state IN ('completed','refunded','source_refunded','manual_review') AND COALESCE(json_extract(payload,'$.lastCheckedAt'),0)<=?) OR
+      (state NOT IN ('completed','refunded','source_refunded','manual_review') AND COALESCE(json_extract(payload,'$.lastCheckedAt'),0)<=?
+        AND COALESCE(json_array_length(payload,'$.funding'),0)=0 AND COALESCE(json_array_length(payload,'$.observedFunding'),0)=0
+        AND NOT EXISTS(SELECT 1 FROM attempts WHERE order_id=orders.id) AND json_extract(payload,'$.createdAt')<=?)
       ORDER BY COALESCE(json_extract(payload,'$.lastCheckedAt'),0), address_index LIMIT ?`)
-      .all(now - 300000, now - 1800000, coldLimit) as { payload: string }[]).map(row => JSON.parse(row.payload) as Order)
-    return [...hot.map(row => JSON.parse(row.payload) as Order), ...cold].map(order => {
+      .all(now - 3600000, now - 300000, now - 1800000, coldLimit + hotIds.size) as { payload: string }[])
+      .map(row => JSON.parse(row.payload) as Order)
+      .filter(order => !hotIds.has(order.id))
+      .slice(0, coldLimit)
+    return [...hot, ...cold].map(order => {
       this.update(order.id, order.version, { lastCheckedAt: now }, now)
       return this.get(order.id)!
     })
