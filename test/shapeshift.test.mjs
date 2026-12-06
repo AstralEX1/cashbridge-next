@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { shapeShiftAssetId, SHAPESHIFT_PROVIDER } from '../src/lib/shapeshift.ts'
+import { shapeShiftAssetId, shapeShiftPair, SHAPESHIFT_PROVIDER } from '../src/lib/shapeshift.ts'
 
 describe('shapeShiftAssetId', () => {
   it('maps native BCH and BTC', () => {
@@ -36,6 +36,15 @@ describe('shapeShiftAssetId', () => {
     assert.equal(shapeShiftAssetId('XRP.XRP'), undefined)
     assert.equal(shapeShiftAssetId('THOR.TCY'), undefined)
     assert.equal(shapeShiftAssetId(undefined), undefined)
+  })
+
+  it('pairs buy-only chains (NEAR, SUI, TON) only on the buy side', () => {
+    for (const coin of ['NEAR.NEAR', 'SUI.SUI', 'TON.TON']) {
+      assert.equal(shapeShiftPair(coin, 'BCH.BCH'), undefined)
+      assert.deepEqual(shapeShiftPair('BCH.BCH', coin), { sellAssetId: shapeShiftAssetId('BCH.BCH'), buyAssetId: shapeShiftAssetId(coin) })
+    }
+    assert.ok(shapeShiftPair('ETH.ETH', 'BCH.BCH'))
+    assert.equal(shapeShiftPair('BCH.BCH', 'BCH.BCH'), undefined)
   })
 
   it('exports a distinct provider name', () => {
