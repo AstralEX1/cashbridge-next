@@ -226,3 +226,13 @@ test('the Solana proxy refuses big, nested or scanning batches and charges every
   assert.equal((await send(Array.from({ length: 9 }, (_, id) => call('getBalance', id)))).status, 200)
   assert.equal(forwarded, 1 + 590 + 9)
 })
+
+test('the rate limiter stays bounded when more clients than it tracks arrive in one window', async () => {
+  const { rateLimit } = await import('../src/lib/rate-limit.ts')
+  const reqFrom = ip => new NextRequest('http://localhost:3000/', { headers: { 'x-forwarded-for': ip } })
+  for (let i = 0; i < 10_050; i++) assert.equal(rateLimit(reqFrom(`10.${i >> 16 & 255}.${i >> 8 & 255}.${i & 255}`), 'bound-test', 5), null)
+  // The newest clients are still counted after the cap trimmed the oldest.
+  const last = reqFrom(`10.0.${10_049 >> 8 & 255}.${10_049 & 255}`)
+  for (let i = 0; i < 4; i++) rateLimit(last, 'bound-test', 5)
+  assert.notEqual(rateLimit(last, 'bound-test', 5), null)
+})

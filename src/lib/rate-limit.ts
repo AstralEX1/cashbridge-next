@@ -33,6 +33,12 @@ function sweep(now: number) {
   for (const [key, timestamps] of hits) {
     if (timestamps[timestamps.length - 1] <= now - WINDOW_MS) hits.delete(key)
   }
+  // Still over the cap (many clients inside one window): drop the longest-tracked ones, so the map stays bounded and
+  // the next requests do not sweep again.
+  for (const key of hits.keys()) {
+    if (hits.size <= MAX_TRACKED_CLIENTS * 0.9) break
+    hits.delete(key)
+  }
 }
 
 /**
