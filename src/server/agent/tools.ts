@@ -178,12 +178,16 @@ const nearLeg = (route: NearRoute) => ({
 
 const THORNODE_URL = 'https://gateway.liquify.com/chain/thorchain_api'
 
-// A token's own decimals, as THORChain's pool records them.
+// A token's own decimals, as THORChain's pool records them. They never change, so each is read once per instance.
+const knownDecimals = new Map<string, number>()
 const poolDecimals = async (asset: string) => {
+  const known = knownDecimals.get(asset)
+  if (known !== undefined) return known
   const pool = await fetch(`${THORNODE_URL}/thorchain/pool/${encodeURIComponent(asset)}`, { signal: AbortSignal.timeout(QUOTE_TIMEOUT_MS) })
     .then(res => (res.ok ? res.json() : undefined))
     .catch(() => undefined)
   if (!Number.isInteger(pool?.decimals)) throw new ToolError(`THORChain did not give the decimals of ${asset}; try again shortly`)
+  knownDecimals.set(asset, pool.decimals)
   return pool.decimals as number
 }
 
