@@ -321,7 +321,8 @@ export class OrderStore {
         (this.exposure() > this.limits.maxPendingSats || order.funding.reduce((sum, coin) => sum + BigInt(coin.value), 0n) > this.limits.maxOrderSats)
       )
         throw new OrderError(409, 'Receipt exceeds swap exposure policy')
-      if (!this.update(order.id, order.version, { state: 'broadcasting', error: undefined }, now)) {
+      // A finished order only gives back a stray coin: it keeps its final state while that goes out.
+      if (!this.update(order.id, order.version, { ...(!terminal.has(order.state) && { state: 'broadcasting' as const }), error: undefined }, now)) {
         return false
       }
       this.db.prepare('INSERT INTO attempts VALUES (?, ?, ?, ?)').run(attempt.txid, order.id, attempt.status, JSON.stringify(attempt))

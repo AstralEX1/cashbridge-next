@@ -179,6 +179,61 @@ test('a THORChain refund that comes back to the contract goes on to the customer
   }
 })
 
+test('a sale whose deposit never went out ends refunded once its BCH is given back, even when THORChain opens again', async () => {
+  const { store, net, run, tokens, get } = setup()
+  try {
+    const relay = net.gateway.broadcast
+    net.gateway.broadcast = async attempt => {
+      if (attempt.kind === 'deposit') throw new BroadcastRejected('vault closed')
+      return relay(attempt)
+    }
+    tokens()
+    await run()
+    const [sold] = store.attempts(get().id)
+    assert.ok(net.txs.has(sold.txid), 'sold, not deposited')
+    net.state.mimir = { HALTSIGNINGETH: 1 }
+    await run()
+    const back = store.attempts(get().id).find(a => a.kind === 'refund')
+    assert.ok(back && net.txs.has(back.txid), 'the sold BCH goes back')
+    net.confirm(back.txid)
+    net.state.mimir = {}
+    net.gateway.broadcast = relay
+    await run()
+    assert.equal(get().state, 'refunded')
+    assert.ok(!net.state.sent.some(a => a.kind === 'deposit'), 'no deposit of BCH already given back')
+  } finally {
+    store.close()
+  }
+})
+
+test('a finished sale gives back a stray coin and stays finished; one under review sends nothing', async () => {
+  const { store, net, run, tokens, get } = setup()
+  try {
+    tokens()
+    await run()
+    const deposited = store.attempts(get().id).find(a => a.kind === 'deposit')
+    net.state.status = { out_txs: [{ id: 'aa'.repeat(32), chain: 'ETH', coins: [], memo: `OUT:${deposited.txid}` }], stages: { swap_status: { pending: false } } }
+    await run()
+    assert.equal(get().state, 'completed')
+    net.receive([{ lockingBytecode: hexToBin(get().binding.lockingBytecode), valueSatoshis: 250000n }])
+    await run()
+    const back = store.attempts(get().id).find(a => a.kind === 'refund')
+    assert.ok(back && net.txs.has(back.txid), 'the stray coin goes to the customer')
+    assert.equal(get().state, 'completed')
+    await run()
+    assert.equal(get().state, 'completed')
+
+    store.update(get().id, get().version, { state: 'manual_review' })
+    net.receive([{ lockingBytecode: hexToBin(get().binding.lockingBytecode), valueSatoshis: 260000n }])
+    const sent = net.state.sent.length
+    await run()
+    assert.equal(net.state.sent.length, sent, 'the operator decides')
+    assert.equal(get().state, 'manual_review')
+  } finally {
+    store.close()
+  }
+})
+
 test('a THORChain refund paid straight to the customer ends the order', async () => {
   const { store, net, run, tokens, get } = setup()
   try {

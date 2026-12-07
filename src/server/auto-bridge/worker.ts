@@ -677,6 +677,8 @@ export async function processSale(
     seen.set(attempt.txid, observed)
     if (attempt.status !== 'accepted') store.attemptStatus(attempt.txid, 'accepted')
   }
+  // An order under review waits for the operator, as a forward order does: nothing is sent back on its own.
+  if (order.state === 'manual_review') return
   const terminal = isTerminal(order.state)
   const progress = (patch: Parameters<OrderStore['update']>[2]) => !terminal && set(patch)
 
@@ -725,7 +727,9 @@ export async function processSale(
 
   const sale = [...attempts].reverse().find(attempt => attempt.kind === 'swap' && attempt.status !== 'rejected')
   const child = sale && attempts.find(attempt => attempt.kind === 'deposit' && attempt.parent === sale.txid)
-  if (sale && seen.has(sale.txid)) {
+  // A give-back on the network spent what the sale would deposit: the order ends with it, whatever THORChain does next.
+  const returned = attempts.find(attempt => attempt.kind === 'refund' && seen.has(attempt.txid))
+  if (sale && !returned && seen.has(sale.txid)) {
     // Sold: deposit that BCH while THORChain still takes it at the order's vault, else give it back.
     const feeRate = terminal ? undefined : await depositFeeRate(gateway, order, clock())
     if (feeRate === undefined) return coins.length ? giveBack('The bridge is not taking the deposit; returning the BCH.') : undefined
@@ -740,7 +744,7 @@ export async function processSale(
     progress({ state: 'submitted', payoutTxid: next.txid, error: undefined })
     return
   }
-  if (sale && !terminal) {
+  if (sale && !returned && !terminal) {
     if (await conflicted(gateway, order, sale)) {
       store.attemptStatus(sale.txid, 'rejected', true)
       if (child) store.attemptStatus(child.txid, 'rejected', true)
@@ -751,7 +755,6 @@ export async function processSale(
     return
   }
 
-  const returned = attempts.find(attempt => attempt.kind === 'refund' && seen.has(attempt.txid))
   if (!coins.length) {
     // Nothing left at the contract: given back by the Router or, after the refund time, by anyone.
     if (returned || order.funding.length) progress({ state: returned && seen.get(returned.txid)!.confirmations < 1 ? 'submitted' : 'refunded', error: undefined })
