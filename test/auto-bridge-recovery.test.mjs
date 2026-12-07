@@ -135,6 +135,26 @@ test('funded work precedes bounded cold scans while old address records remain a
   } finally { env.store.close() }
 })
 
+test('paid orders stay on every pass until the refund time, and finished ones are checked hourly', () => {
+  const env = setup()
+  try {
+    const finished = randomUUID(), paid = randomUUID()
+    env.store.create(finished, randomBytes(32).toString('hex'), intent, '200', 100)
+    env.store.create(paid, randomBytes(32).toString('hex'), intent, '200', 100)
+    env.store.update(finished, env.store.get(finished).version, { state: 'completed' })
+    env.store.update(paid, env.store.get(paid).version, { sourceHash: 'AB'.repeat(32) })
+    // A contract order's refund time; the store only creates contract orders with the Router's terms, so set it here.
+    env.store.db.prepare("UPDATE orders SET payload=json_set(payload,'$.contract',json(?)) WHERE id=?").run(JSON.stringify({ refundAfter: 12_000 }), paid)
+    const ids = now => env.store.nextWork(now, 5).map(order => order.id), t = 5_000_000
+    assert.deepEqual(new Set(ids(t)), new Set([env.id, finished, paid]), 'first pass checks everything once')
+    assert.deepEqual(ids(t + 300_000), [paid, env.id], 'paid order every pass; the unpaid one after 5 min; the finished one waits')
+    assert.deepEqual(ids(t + 600_000), [paid, env.id])
+    assert.deepEqual(new Set(ids(t + 3_600_000)), new Set([paid, env.id, finished]), 'the finished one after an hour')
+    assert.deepEqual(ids(12_000_001), [env.id, paid])
+    assert.deepEqual(ids(12_000_002), [], 'past the refund time a paid order joins the 5 min rotation')
+  } finally { env.store.close() }
+})
+
 test('restoring a stale database cannot allocate another address or sign, even with the same xpub', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'cashbridge-stale-'))
   const path = join(directory, 'orders.sqlite'), snapshot = join(directory, 'old.sqlite')

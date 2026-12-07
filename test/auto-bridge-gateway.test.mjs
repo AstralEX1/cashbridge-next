@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BchGateway } from '../src/server/auto-bridge/gateway.ts'
 import { loadConfig } from '../src/server/auto-bridge/config.ts'
-import { readiness, READY_REUSE_MS } from '../src/server/auto-bridge/runtime.ts'
+import { readiness, READY_REUSE_MS, LOOP_READY_REUSE_MS } from '../src/server/auto-bridge/runtime.ts'
 import { BroadcastRejected, BroadcastUnknown } from '../src/lib/cauldron.ts'
 import { txidOf } from '../src/lib/bch.ts'
 import { FULCRUM_URLS } from '../src/lib/endpoints.ts'
@@ -496,16 +496,22 @@ test('an order request reuses the loop\'s recent readiness proof instead of queu
     checks++
     if (fail) throw new Error('BCH mainnet RPC is not synchronized')
   }, () => clock)
-  await ready(true)
+  await ready(READY_REUSE_MS)
   assert.equal(checks, 1, 'no proof yet: the request checks itself')
+  await ready(LOOP_READY_REUSE_MS)
+  await ready(READY_REUSE_MS)
+  assert.equal(checks, 1, 'the loop and the request reuse a fresh proof')
+  clock += LOOP_READY_REUSE_MS
+  await ready(LOOP_READY_REUSE_MS)
+  assert.equal(checks, 2, 'the loop proves it again after a minute')
   await ready()
-  await ready(true)
-  assert.equal(checks, 2, 'the loop checks every pass; the request reuses it')
+  assert.equal(checks, 3, 'no reuse window: always checked')
   clock += READY_REUSE_MS
-  await ready(true)
-  assert.equal(checks, 3, 'an old proof is checked again')
+  await ready(READY_REUSE_MS)
+  assert.equal(checks, 4, 'an old proof is checked again')
   fail = true
-  await assert.rejects(ready(), /not synchronized/)
-  await assert.rejects(ready(true), /not synchronized/, 'a failed pass is not reused')
-  assert.equal(checks, 5)
+  clock += LOOP_READY_REUSE_MS
+  await assert.rejects(ready(LOOP_READY_REUSE_MS), /not synchronized/)
+  await assert.rejects(ready(READY_REUSE_MS), /not synchronized/, 'a failed pass is not reused')
+  assert.equal(checks, 6)
 })

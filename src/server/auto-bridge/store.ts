@@ -65,7 +65,8 @@ export class OrderStore {
         txid TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id),
         status TEXT NOT NULL, payload TEXT NOT NULL
       );
-      CREATE INDEX IF NOT EXISTS attempts_order ON attempts(order_id);`)
+      CREATE INDEX IF NOT EXISTS attempts_order ON attempts(order_id);
+      CREATE INDEX IF NOT EXISTS orders_script ON orders(json_extract(payload,'$.binding.lockingBytecode'));`)
     this.db.prepare('INSERT OR IGNORE INTO metadata VALUES (?, ?)').run('wallet', xpub)
     if ((this.db.prepare('SELECT value FROM metadata WHERE name=?').get('wallet') as { value: string }).value !== xpub) {
       this.db.close()
@@ -152,20 +153,30 @@ export class OrderStore {
   private all(): Order[] {
     return (this.db.prepare('SELECT payload FROM orders').all() as { payload: string }[]).map(row => JSON.parse(row.payload))
   }
+  // Every pass: orders holding coins or attempts, new ones, and paid ones whose BCH is still on its way (until the contract's
+  // refund time). The cold rotation shares a few slots between unpaid orders (every 5 min) and finished ones (hourly: they only
+  // wait for a stray coin to give back, and each check costs several calls on rate-limited nodes).
   nextWork(now = Date.now(), coldLimit = 5) {
-    const hot = this.db.prepare(`SELECT payload FROM orders WHERE state NOT IN ('completed','refunded','source_refunded','manual_review') AND
+    const hot = (this.db.prepare(`SELECT payload FROM orders WHERE state NOT IN ('completed','refunded','source_refunded','manual_review') AND
       (json_array_length(payload,'$.funding')>0 OR json_array_length(payload,'$.observedFunding')>0 OR
-      EXISTS(SELECT 1 FROM attempts WHERE order_id=orders.id) OR json_extract(payload,'$.createdAt')>?)
+      EXISTS(SELECT 1 FROM attempts WHERE order_id=orders.id) OR json_extract(payload,'$.createdAt')>? OR
+      (COALESCE(json_extract(payload,'$.sourceHash'),json_extract(payload,'$.inboundHash')) IS NOT NULL AND
+        COALESCE(json_extract(payload,'$.contract.refundAfter'),0)*1000>?))
       ORDER BY CASE WHEN EXISTS(SELECT 1 FROM attempts WHERE order_id=orders.id) THEN 0
       WHEN json_array_length(payload,'$.funding')>0 OR json_array_length(payload,'$.observedFunding')>0 THEN 1 ELSE 2 END, address_index`)
-      .all(now - 1800000) as { payload: string }[]
-    const cold = (this.db.prepare(`SELECT payload FROM orders WHERE COALESCE(json_extract(payload,'$.lastCheckedAt'),0)<=?
-      AND (state IN ('completed','refunded','source_refunded','manual_review') OR
-        (COALESCE(json_array_length(payload,'$.funding'),0)=0 AND COALESCE(json_array_length(payload,'$.observedFunding'),0)=0
-        AND NOT EXISTS(SELECT 1 FROM attempts WHERE order_id=orders.id) AND json_extract(payload,'$.createdAt')<=?))
+      .all(now - 1800000, now) as { payload: string }[]).map(row => JSON.parse(row.payload) as Order)
+    const hotIds = new Set(hot.map(order => order.id))
+    const cold = (this.db.prepare(`SELECT payload FROM orders WHERE
+      (state IN ('completed','refunded','source_refunded','manual_review') AND COALESCE(json_extract(payload,'$.lastCheckedAt'),0)<=?) OR
+      (state NOT IN ('completed','refunded','source_refunded','manual_review') AND COALESCE(json_extract(payload,'$.lastCheckedAt'),0)<=?
+        AND COALESCE(json_array_length(payload,'$.funding'),0)=0 AND COALESCE(json_array_length(payload,'$.observedFunding'),0)=0
+        AND NOT EXISTS(SELECT 1 FROM attempts WHERE order_id=orders.id) AND json_extract(payload,'$.createdAt')<=?)
       ORDER BY COALESCE(json_extract(payload,'$.lastCheckedAt'),0), address_index LIMIT ?`)
-      .all(now - 300000, now - 1800000, coldLimit) as { payload: string }[]).map(row => JSON.parse(row.payload) as Order)
-    return [...hot.map(row => JSON.parse(row.payload) as Order), ...cold].map(order => {
+      .all(now - 3600000, now - 300000, now - 1800000, coldLimit + hotIds.size) as { payload: string }[])
+      .map(row => JSON.parse(row.payload) as Order)
+      .filter(order => !hotIds.has(order.id))
+      .slice(0, coldLimit)
+    return [...hot, ...cold].map(order => {
       this.update(order.id, order.version, { lastCheckedAt: now }, now)
       return this.get(order.id)!
     })
@@ -310,7 +321,8 @@ export class OrderStore {
         (this.exposure() > this.limits.maxPendingSats || order.funding.reduce((sum, coin) => sum + BigInt(coin.value), 0n) > this.limits.maxOrderSats)
       )
         throw new OrderError(409, 'Receipt exceeds swap exposure policy')
-      if (!this.update(order.id, order.version, { state: 'broadcasting', error: undefined }, now)) {
+      // A finished order only gives back a stray coin: it keeps its final state while that goes out.
+      if (!this.update(order.id, order.version, { ...(!terminal.has(order.state) && { state: 'broadcasting' as const }), error: undefined }, now)) {
         return false
       }
       this.db.prepare('INSERT INTO attempts VALUES (?, ?, ?, ?)').run(attempt.txid, order.id, attempt.status, JSON.stringify(attempt))
